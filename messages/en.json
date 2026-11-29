@@ -1942,7 +1942,11 @@
     "max": "Full",
     "makeTime": "The AI reads the source closely and writes questions that do not repeat. Usually 1–4 minutes.",
     "dueHint": "A few minutes, and it stays with you.",
-    "start": "Start"
+    "start": "Start",
+    "makeCancel": "Cancel",
+    "makeStopping": "Stopping…",
+    "makeCancelled": "Making questions was cancelled",
+    "makeLeave": "You can leave this page — it keeps going and shows here when you come back."
   },
   "feedback": {
     "tabWrite": "Write to the admin",

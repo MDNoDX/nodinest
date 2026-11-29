@@ -167,7 +167,12 @@ const VERIFY_SCHEMA = {
  * Wrong or unsupported answers are corrected ("fix") or removed ("drop");
  * vague or trivial questions are dropped. On failure the cards are kept.
  */
-async function verifyCards(text: string, cards: GenCard[], locale: string): Promise<GenCard[]> {
+async function verifyCards(
+  text: string,
+  cards: GenCard[],
+  locale: string,
+  thin = false,
+): Promise<GenCard[]> {
   if (!cards.length) return cards;
   const list = cards
     .map(
@@ -183,8 +188,11 @@ async function verifyCards(text: string, cards: GenCard[], locale: string): Prom
           "You are a meticulous fact-checker for study cards. Compare EVERY card with the material above.",
           "verdict 'ok': the question is clear and the answer is fully correct and supported by the material.",
           "verdict 'fix': the card is worth keeping but the answer is incomplete, imprecise or partly wrong (or the question is ambiguous) — return the corrected 'question' and 'answer', using only the material.",
-          "verdict 'drop': the answer is not supported by the material, the question is trivial, duplicated, or about something outside the work.",
+          "verdict 'drop': the answer is not supported by the material, the question is trivial, duplicated, about the work's catalogue details (title, type, author, year) or links / websites, or about something outside the work (another book or topic pasted in by mistake).",
           "Check names, dates, numbers and term meanings character by character against the material.",
+          thin
+            ? "Cards whose source is 'general knowledge' may rest on well-established knowledge of this widely known work instead of the material: keep them when they are certainly correct, drop them when doubtful."
+            : "",
           "Also 'fix' a question or answer that mentions 'the material', 'the text', 'my notes', 'the taqriz' or 'the transcript' — ask about the subject itself.",
           langRule(locale),
         ].join("\n"),
@@ -220,11 +228,16 @@ async function verifyCards(text: string, cards: GenCard[], locale: string): Prom
   }
 }
 
-const SYSTEM = (want: string, locale: string, focus: string, deep = false) =>
+const SYSTEM = (want: string, locale: string, focus: string, deep = false, thin = false) =>
   [
     "You are an outstanding teacher and examiner. Study this part of the material deeply — the whole context, not single sentences — and write the questions that would really be asked in a good test or oral exam on this topic, so the user understands it and remembers it.",
     want,
     deep ? DEEP_RULES : "",
+    "Think like the examiner: which questions are MOST LIKELY to be asked about this? Put them first — the core ideas every test on this topic asks, the classic 'why / how' questions, and the places learners usually get wrong (similar names, dates or terms that are easily confused, common misconceptions, the exceptions). Less likely questions come after; skip what nobody would ask.",
+    "Never ask about the work's own catalogue details (its title, type, author, year, publisher, pages) or about links, URLs, websites, file names or apps mentioned in the material.",
+    thin
+      ? "The user has no notes or text of this work yet, only its details. If it is a widely known work, ask about its well-established central content (main ideas, key people, events, terms) that any good summary of it contains — nothing doubtful, no quotes or page numbers; 'source' = 'general knowledge'. If you do not know the work well, return no cards."
+      : "",
     "Cover, wherever the material has them:",
     "- the central ideas, arguments and conclusions; why / how something happens (causes, reasons, evidence, consequences); how ideas connect or differ (understanding);",
     "- essential facts and events (recall);",
@@ -292,7 +305,14 @@ const DEEP_MAX_PARTS = 10;
  * material is split into parts that are studied in parallel (fast even for a
  * whole book or a long konspekt); near-duplicates are removed afterwards.
  */
-export async function generateCards(ctx: AppContext, raw: unknown) {
+/** Thrown between steps when the person cancelled the job. */
+export class JobCancelled extends Error {}
+
+export async function generateCards(
+  ctx: AppContext,
+  raw: unknown,
+  job?: { step(done: number, total: number): Promise<void>; stop(): Promise<boolean> },
+) {
   const a = generateInput.parse(raw);
   const deep = a.depth === "deep";
   const size = deep ? DEEP_CHUNK : CHUNK;
@@ -335,7 +355,7 @@ export async function generateCards(ctx: AppContext, raw: unknown) {
     ? `EXISTING QUESTIONS\n${existing.map((e) => `- ${e.q}`).join("\n")}`
     : "";
 
-  const runPart = async (p: (typeof parts)[number]) => {
+  const runPart = async (p: (typeof parts)[number], thin = !mats[p.wi].hasOwn) => {
     // Deep mode asks a little more per part: the check afterwards drops some.
     const share = a.count
       ? Math.max(1, Math.ceil((a.count * p.text.length * (deep ? 1.25 : 1)) / total) + 1)
@@ -348,7 +368,7 @@ export async function generateCards(ctx: AppContext, raw: unknown) {
     const res = await generate(
       [{ role: "user", parts: [{ text: [p.text, existingText].filter(Boolean).join("\n\n") }] }],
       {
-        systemInstruction: SYSTEM(want, a.locale, a.focus, deep),
+        systemInstruction: SYSTEM(want, a.locale, a.focus, deep, thin),
         temperature: deep ? 0.2 : 0.3,
         responseMimeType: "application/json",
         responseSchema: CARD_SCHEMA,
@@ -360,18 +380,61 @@ export async function generateCards(ctx: AppContext, raw: unknown) {
     try {
       cards = (JSON.parse(res.text ?? "{}") as { cards?: GenCard[] }).cards ?? [];
     } catch {
-      return [];
+      cards = [];
     }
-    if (deep) cards = await verifyCards(p.text, cards, a.locale);
+    await tick();
+    if (deep && cards.length) {
+      if (await job?.stop()) throw new JobCancelled();
+      cards = await verifyCards(p.text, cards, a.locale, thin);
+    }
+    if (deep) await tick();
     return cards.map((c) => ({ ...c, wi: p.wi }));
+  };
+  // Progress: one step per request (deep mode writes, then checks each part).
+  const steps = parts.length * (deep ? 2 : 1);
+  let stepsDone = 0;
+  const tick = async () => {
+    stepsDone++;
+    await job?.step(Math.min(stepsDone, steps), steps).catch(() => {});
   };
   // A few requests at once (free-tier rate limits).
   const width = deep ? 5 : 4;
   const results: (GenCard & { wi: number })[][] = [];
-  for (let i = 0; i < parts.length; i += width)
+  const failures: unknown[] = [];
+  await job?.step(0, steps);
+  for (let i = 0; i < parts.length; i += width) {
+    if (await job?.stop()) throw new JobCancelled();
     results.push(
-      ...(await Promise.all(parts.slice(i, i + width).map((p) => runPart(p).catch(() => [])))),
+      ...(await Promise.all(
+        parts.slice(i, i + width).map((p) =>
+          runPart(p).catch((e) => {
+            if (e instanceof JobCancelled) throw e;
+            failures.push(e);
+            return [];
+          }),
+        ),
+      )),
     );
+  }
+  if (await job?.stop()) throw new JobCancelled();
+  // Little of the person's own material and nothing usable in it (a stray
+  // note, a test write-up): ask once more about the work's well-known content.
+  if (!failures.length && results.every((r) => !r.length)) {
+    const short = parts.filter((p) => p.text.length < 6000);
+    if (short.length === parts.length) {
+      await job?.step(0, steps);
+      stepsDone = 0;
+      results.length = 0;
+      for (const p of parts)
+        results.push(
+          await runPart(p, true).catch((e) => {
+            if (e instanceof JobCancelled) throw e;
+            failures.push(e);
+            return [];
+          }),
+        );
+    }
+  }
 
   // Interleave parts (spread over the whole work), drop near-duplicates.
   const flat: (GenCard & { wi: number })[] = [];
@@ -386,7 +449,11 @@ export async function generateCards(ctx: AppContext, raw: unknown) {
     return true;
   });
   cards = cards.slice(0, a.count ?? 200);
-  if (!cards.length) throw new AppError("AI_UNAVAILABLE", "no_cards");
+  if (!cards.length) {
+    // Every part failed: say why (quota, network…) instead of "no cards".
+    if (failures.length) throw failures[0];
+    throw new AppError("AI_UNAVAILABLE", "no_cards");
+  }
 
   const deck =
     a.deck ||

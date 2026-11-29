@@ -1699,6 +1699,12 @@ export const jobProgress = nodinest.table("job_progress", {
   key: text("key").primaryKey(),
   done: integer("done").notNull().default(0),
   total: integer("total").notNull().default(0),
+  /** A background job's state: running | cancelling | cancelled | done | failed (NULL: a plain counter). */
+  state: text("state"),
+  /** What the person sees about it (e.g. the deck's name). */
+  label: text("label"),
+  /** The job's answer, or its error code. */
+  result: jsonb("result"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 

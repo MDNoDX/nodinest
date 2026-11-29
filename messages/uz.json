@@ -1942,7 +1942,11 @@
     "max": "Töliq",
     "makeTime": "AI manbani çuqur öqib, bir-birini takrorlamaydigan savollar tuzadi. Odatda 1–4 daqiqa oladi.",
     "dueHint": "Bir neça daqiqa — esda yaxşiroq qoladi.",
-    "start": "Boşlaş"
+    "start": "Boşlaş",
+    "makeCancel": "Bekor qiliş",
+    "makeStopping": "Töxtatilmoqda…",
+    "makeCancelled": "Savol tayyorlaş bekor qilindi",
+    "makeLeave": "Boşqa sahifaga ötişingiz mumkin — tayyorlaş davom etadi, qaytsangiz şu yerda körinadi."
   },
   "feedback": {
     "tabWrite": "Adminga yoziş",

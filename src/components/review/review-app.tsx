@@ -25,13 +25,16 @@ import {
   deleteCardAction,
   deleteDeckAction,
   dueCardsAction,
-  generateCardsAction,
+  cancelCardsJobAction,
+  clearCardsJobAction,
   improveCardsAction,
   listCardsAction,
   pickResourcesAction,
   reviewCardAction,
+  startCardsJobAction,
   updateCardAction,
 } from "@/app/actions/cards";
+import type { JobView } from "@/server/jobs";
 import { ask } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -223,22 +226,54 @@ function Maker({
     };
   }, [query, preselect]);
 
+  // The job runs on the server; this page only follows it (also after leaving
+  // and coming back, or from another device).
+  const [job, setJob] = useState<JobView | null>(null);
+  const running = job?.state === "running" || job?.state === "cancelling";
+  const poll = useCallback(async () => {
+    const r = await fetch("/api/jobs/cards", { cache: "no-store" }).catch(() => null);
+    if (!r?.ok) return;
+    const { job: j } = (await r.json()) as { job: JobView | null };
+    setJob(j);
+    if (!j || j.state === "running" || j.state === "cancelling") return;
+    // It ended: say how, once, then forget it.
+    if (j.state === "done") {
+      const res = j.result as { created: number; deck: string; thinMaterial?: boolean };
+      toast.success(t("made", { n: res.created, deck: res.deck }));
+      if (res.thinMaterial) toast(t("thinMaterial"));
+      onMade(res.deck);
+    } else if (j.state === "cancelled") toast(t("makeCancelled"));
+    else errorToast(te, (j.result as { code?: string } | null)?.code ?? "INTERNAL");
+    setJob(null);
+    await clearCardsJobAction().catch(() => null);
+    router.refresh();
+  }, [onMade, router, t, te]);
+  useEffect(() => {
+    // Once on arrival: a job started earlier (or elsewhere) shows at once.
+    const first = setTimeout(() => void poll(), 0);
+    return () => clearTimeout(first);
+  }, [poll]);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => void poll(), 1500);
+    return () => clearInterval(timer);
+  }, [running, poll]);
+
   const make = async () => {
     setBusy(true);
-    const r = await generateCardsAction({
-      resourceIds: picked.map((p) => p.id),
-      count,
-      focus,
-      depth: "deep",
-    }).catch(() => null);
+    const r = await startCardsJobAction(
+      { resourceIds: picked.map((p) => p.id), count, focus, depth: "deep" },
+      picked
+        .map((p) => p.title)
+        .join(" + ")
+        .slice(0, 200),
+    ).catch(() => null);
     setBusy(false);
     if (!r || !r.ok) return errorToast(te, r && !r.ok ? r : "INTERNAL");
-    toast.success(t("made", { n: r.data.created, deck: r.data.deck }));
-    if (r.data.thinMaterial) toast(t("thinMaterial"));
+    setJob({ state: "running", done: 0, total: 0, label: null, result: null, updatedAt: "" });
     setPicked([]);
     setFocus("");
-    onMade(r.data.deck);
-    router.refresh();
+    void poll();
   };
 
   return (
@@ -342,13 +377,24 @@ function Maker({
         aria-label={t("focusPlaceholder")}
         className="border-border-strong bg-surface mt-3 h-10 w-full rounded-lg border px-3 text-sm"
       />
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Button disabled={!picked.length || busy} onClick={() => void make()}>
-          {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
-          {busy ? t("makingDeep") : t("make")}
-        </Button>
-        <p className="text-muted min-w-40 flex-1 text-xs">{t("makeTime")}</p>
-      </div>
+      {running && job ? (
+        <JobBar
+          job={job}
+          label={t("makingDeep")}
+          onCancel={() => {
+            setJob({ ...job, state: "cancelling" });
+            void cancelCardsJobAction();
+          }}
+        />
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button disabled={!picked.length || busy} onClick={() => void make()}>
+            {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
+            {t("make")}
+          </Button>
+          <p className="text-muted min-w-40 flex-1 text-xs">{t("makeTime")}</p>
+        </div>
+      )}
     </section>
   );
 }
@@ -779,6 +825,46 @@ function SessionView({ s, setS }: { s: Session; setS: (s: Session | null) => voi
           <p className="text-muted mt-auto text-[11px]">{t("keysHint")}</p>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A job on its way: what it makes, the percent, a bar, and Cancel. */
+function JobBar({ job, label, onCancel }: { job: JobView; label: string; onCancel: () => void }) {
+  const t = useTranslations("review");
+  const stopping = job.state === "cancelling";
+  // Between the server's steps the bar keeps creeping toward the next one
+  // (never reaching it), so a long single AI request does not sit at 0 %.
+  const [since, setSince] = useState(() => ({ done: job.done, at: Date.now() }));
+  const [now, setNow] = useState(() => Date.now());
+  if (since.done !== job.done) setSince({ done: job.done, at: now });
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, []);
+  const total = Math.max(1, job.total);
+  const creep = stopping ? 0 : 0.85 * (1 - Math.exp(-(now - since.at) / 30_000));
+  const pct = Math.min(99, Math.round(((Math.min(job.done, total) + creep) / total) * 100));
+  return (
+    <div className="bg-primary-soft/60 mt-3 flex flex-col gap-2 rounded-xl p-3" aria-live="polite">
+      <div className="flex items-center gap-2 text-sm">
+        <Loader2 className="text-primary size-4 shrink-0 animate-spin" />
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {stopping ? t("makeStopping") : label}
+          {job.label ? <span className="text-muted font-normal"> · {job.label}</span> : null}
+        </span>
+        <span className="text-primary font-semibold tabular-nums">{pct}%</span>
+        <Button size="sm" variant="outline" disabled={stopping} onClick={onCancel}>
+          {t("makeCancel")}
+        </Button>
+      </div>
+      <div className="bg-surface h-1.5 overflow-hidden rounded-full">
+        <div
+          className="bg-primary h-full rounded-full transition-[width] duration-700"
+          style={{ width: `${Math.max(3, pct)}%` }}
+        />
+      </div>
+      <p className="text-muted text-xs">{t("makeLeave")}</p>
     </div>
   );
 }

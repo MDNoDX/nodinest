@@ -10,11 +10,24 @@ import {
   dueCards,
   generateCards,
   improveCards,
+  JobCancelled,
   listCards,
   reviewCard,
   updateCard,
 } from "@/server/study-cards";
 import { run } from "./_run";
+import { after } from "next/server";
+import { AppError, toActionError } from "@/lib/errors";
+import {
+  cancelJob,
+  cardsJobKey,
+  clearJob,
+  finishJob,
+  readJob,
+  startJob,
+  stepJob,
+  wantsStop,
+} from "@/server/jobs";
 import { asLocale } from "@/i18n/config";
 
 const id = z.string().uuid();
@@ -28,6 +41,52 @@ export async function generateCardsAction(input: unknown) {
     return out;
   });
 }
+/**
+ * Starts making cards as a background job and answers at once: the page
+ * follows it (GET /api/jobs/cards), even after leaving and coming back.
+ */
+export async function startCardsJobAction(input: unknown, label: string) {
+  return run(async ({ ctx }) => {
+    const key = cardsJobKey(ctx.userId);
+    if (!(await startJob(key, z.string().max(200).parse(label))))
+      throw new AppError("CONFLICT", "job_running");
+    const locale = await loc();
+    after(async () => {
+      try {
+        const out = await generateCards(
+          ctx,
+          { ...(input as object), locale },
+          { step: (d, t) => stepJob(key, d, t), stop: () => wantsStop(key) },
+        );
+        await finishJob(key, "done", out);
+      } catch (e) {
+        if (e instanceof JobCancelled) await finishJob(key, "cancelled", null);
+        else {
+          const code = toActionError(e).code;
+          if (code === "INTERNAL") console.error("[cards job]", e);
+          else console.warn("[cards job]", code, e instanceof Error ? e.message : e);
+          await finishJob(key, "failed", { code });
+        }
+      }
+    });
+    return { started: true };
+  });
+}
+
+export async function cancelCardsJobAction() {
+  return run(async ({ ctx }) => cancelJob(cardsJobKey(ctx.userId)));
+}
+
+/** The person saw how it ended (the page then shows the new deck). */
+export async function clearCardsJobAction() {
+  return run(async ({ ctx }) => {
+    const job = await readJob(cardsJobKey(ctx.userId));
+    if (job && job.state !== "running" && job.state !== "cancelling")
+      await clearJob(cardsJobKey(ctx.userId));
+    revalidatePath("/review");
+  });
+}
+
 export async function improveCardsAction(deckName: string, instruction: string) {
   return run(async ({ ctx }) => {
     const out = await improveCards(ctx, {
