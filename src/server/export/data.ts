@@ -8,7 +8,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db, withUser, type AppContext } from "@/db";
 import { safeFetch } from "@/lib/net/safe-fetch";
-import { docMedia, sanitizeDoc, type WriteupDoc } from "@/lib/writeup-doc";
+import { docMedia, flattenLinks, sanitizeDoc, type WriteupDoc } from "@/lib/writeup-doc";
 import { readFileBytes } from "../storage";
 
 export type ExportNote = {
@@ -196,7 +196,7 @@ export async function loadExport(
       ? ordered.map(() => null)
       : await Promise.all(ordered.map((r) => loadCover(ctx, r)));
 
-  const docs = ordered.map((r) => (r.doc ? sanitizeDoc(r.doc) : null));
+  const docs = ordered.map((r) => (r.doc ? flattenLinks(sanitizeDoc(r.doc)) : null));
   const images: Record<string, Uint8Array>[] = await Promise.all(
     docs.map(async (d) => {
       if (!d || opts.covers === false) return {};

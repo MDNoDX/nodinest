@@ -421,8 +421,9 @@ mark.taqriz-note-mark {
 }
 .taqriz-doc .taqriz-image {
   display: block;
-  max-width: 100%;
-  max-height: 70vh;
+  max-width: min(100%, 640px);
+  /* A picture in the text never takes the whole screen. */
+  max-height: 420px;
   margin: 1em auto;
   border-radius: 12px;
   border: 1px solid var(--border);
@@ -773,8 +774,7 @@ select:not([multiple])::-ms-expand {
   z-index: 2;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(
+  background: linear-gradient(
       105deg,
       transparent 28%,
       rgb(255 255 255 / 0.12) 40%,

@@ -63,7 +63,7 @@ const readMakeMs = () => {
   }
 };
 
-const SPEEDS = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
 const SPEED_KEY = "nn:abook-speed";
 const readSpeed = () => {
   try {

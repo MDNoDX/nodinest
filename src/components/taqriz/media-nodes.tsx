@@ -1,7 +1,7 @@
 "use client";
 import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
-import { Film, Loader2, Music, Trash2, Type } from "lucide-react";
+import { ExternalLink, Film, Globe, Loader2, Music, Trash2, Type } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -161,7 +161,7 @@ function YouTubeView({ node, deleteNode, selected }: NodeViewProps) {
   return (
     <NodeViewWrapper
       data-drag-handle
-      className={`not-prose my-3 rounded-xl border p-2 ${selected ? "border-primary" : "border-border"} bg-surface`}
+      className={`not-prose my-3 max-w-[560px] rounded-xl border p-2 ${selected ? "border-primary" : "border-border"} bg-surface`}
       contentEditable={false}
     >
       <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
@@ -205,4 +205,128 @@ export const YouTubeNode = Node.create({
   ],
   renderHTML: ({ node }) => ["div", { "data-youtube": node.attrs.videoId }],
   addNodeView: () => ReactNodeViewRenderer(YouTubeView),
+});
+
+/** A link made into a small card (picture, title, site): a click opens it. */
+function LinkCardView({ node, deleteNode, selected }: NodeViewProps) {
+  const t = useTranslations("taqriz");
+  const { url, title, site, imageFileId } = node.attrs as {
+    url: string;
+    title: string;
+    site: string;
+    imageFileId: string | null;
+  };
+  return (
+    <NodeViewWrapper
+      data-drag-handle
+      contentEditable={false}
+      className={`not-prose group/card my-3 flex max-w-[520px] items-stretch overflow-hidden rounded-xl border ${selected ? "border-primary" : "border-border"} bg-surface`}
+    >
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="hover:bg-surface-2 flex min-w-0 flex-1 items-center gap-3 p-2 transition-colors"
+      >
+        <span className="bg-surface-2 grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg">
+          {imageFileId ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/files/${imageFileId}?w=160`}
+              alt=""
+              className="size-full object-cover"
+            />
+          ) : (
+            <Globe className="text-muted size-6" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-sm font-semibold">{title || url}</span>
+          <span className="text-muted mt-0.5 flex items-center gap-1 truncate text-xs">
+            <ExternalLink className="size-3 shrink-0" /> {site || new URL(url).hostname}
+          </span>
+        </span>
+      </a>
+      <button
+        type="button"
+        onClick={deleteNode}
+        aria-label={t("removeLink")}
+        title={t("removeLink")}
+        className="text-muted hover:text-danger hover:bg-surface-2 px-2 opacity-0 transition-opacity group-hover/card:opacity-100 focus:opacity-100 max-lg:opacity-100"
+      >
+        <Trash2 className="size-3.5" />
+      </button>
+    </NodeViewWrapper>
+  );
+}
+
+export const LinkCardNode = Node.create({
+  name: "linkCard",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({
+    url: { default: "" },
+    title: { default: "" },
+    site: { default: "" },
+    imageFileId: { default: null },
+  }),
+  parseHTML: () => [{ tag: "div[data-link-card]" }],
+  renderHTML: ({ node }) => ["div", { "data-link-card": node.attrs.url }],
+  addNodeView: () => ReactNodeViewRenderer(LinkCardView),
+});
+
+/** An Instagram post / reel or a TikTok video in its own small, tall frame. */
+function EmbedView({ node, deleteNode, selected }: NodeViewProps) {
+  const t = useTranslations("taqriz");
+  const { src, url, provider } = node.attrs as { src: string; url: string; provider: string };
+  return (
+    <NodeViewWrapper
+      data-drag-handle
+      contentEditable={false}
+      className={`not-prose my-3 w-[min(100%,340px)] rounded-xl border p-2 ${selected ? "border-primary" : "border-border"} bg-surface`}
+    >
+      <div className="relative h-[480px] w-full overflow-hidden rounded-lg bg-black">
+        <iframe
+          src={src}
+          title={provider}
+          className="absolute inset-0 size-full"
+          allow="encrypted-media; picture-in-picture; fullscreen"
+          loading="lazy"
+        />
+      </div>
+      <span className="mt-1 flex items-center gap-1">
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-muted hover:text-foreground min-w-0 flex-1 truncate text-xs capitalize"
+        >
+          {provider}
+        </a>
+        <button
+          type="button"
+          onClick={deleteNode}
+          className="text-muted hover:text-danger hover:bg-surface-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs"
+        >
+          <Trash2 className="size-3.5" /> {t("removeVideo")}
+        </button>
+      </span>
+    </NodeViewWrapper>
+  );
+}
+
+export const EmbedNode = Node.create({
+  name: "embed",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({
+    provider: { default: "instagram" },
+    src: { default: "" },
+    url: { default: "" },
+  }),
+  parseHTML: () => [{ tag: "div[data-embed]" }],
+  renderHTML: ({ node }) => ["div", { "data-embed": node.attrs.src }],
+  addNodeView: () => ReactNodeViewRenderer(EmbedView),
 });

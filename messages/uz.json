@@ -1416,9 +1416,7 @@
     "uploading": "Yuklanmoqda: {name}",
     "added": "Qöşildi: {name}",
     "uploadFailed": "Fayl yuklanmadi",
-    "addImage": "Rasm qöşiş",
     "recordAudio": "Ovoz yoziş",
-    "addFile": "PDF, audio yoki video fayl",
     "micDenied": "Mikrofonga ruxsat berilmagan",
     "cancel": "Bekor qiliş",
     "stop": "Töxtatiş va qöşiş",
@@ -1458,7 +1456,6 @@
     "askAiBook": "AI bilan birga yoziş",
     "backToBooks": "Kitoblarimga",
     "close": "Yopiş",
-    "addYoutube": "YouTube video qöyiş",
     "youtubeHint": "Video havolasini qöying — u matn içida körinadi. Havolani töğridan-töğri matnga joylaştirsangiz ham böladi.",
     "youtubeInvalid": "Bu YouTube havolasiga öxşamaydi",
     "insert": "Qöyiş",
@@ -1475,7 +1472,11 @@
     "openNote": "Qaydni oçiş",
     "removeNoteMark": "Belgini olib taşlaş",
     "quoteShort": "Iqtibos",
-    "today": "Bugun: +{n} söz ✍️"
+    "today": "Bugun: +{n} söz ✍️",
+    "addMedia": "Media qöşiş: rasm, video, audio yoki PDF",
+    "removeLink": "Havolani olib taşlaş",
+    "linkMaking": "Havola media qilinmoqda…",
+    "linkNotMedia": "Bu havoladan media çiqmadi — havola bölib qoldi"
   },
   "dates": {
     "kind": "Sana turi",

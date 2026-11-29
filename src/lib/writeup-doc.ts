@@ -33,7 +33,16 @@ const BLOCKS = new Set([
   "file",
   // A YouTube video (by id) shown in place.
   "youtube",
+  // A link turned into media (Enter after a lone link): a small card, or an
+  // Instagram / TikTok post in its own frame.
+  "linkCard",
+  "embed",
 ]);
+/** Only these frames may be shown in a write-up. */
+export const EMBED_SRC = {
+  instagram: /^https:\/\/www\.instagram\.com\/(p|reel|tv)\/[\w-]{5,40}\/embed\/?$/,
+  tiktok: /^https:\/\/www\.tiktok\.com\/embed\/v2\/\d{8,25}$/,
+} as const;
 const FILE_NODES = new Set(["image", "audio", "video", "file"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -103,6 +112,33 @@ export function sanitizeDoc(raw: unknown): WriteupDoc {
         if (typeof videoId !== "string" || !/^[\w-]{11}$/.test(videoId)) return null;
         return { type: "youtube", attrs: { videoId, title: str(o.attrs?.title, 300) } };
       }
+      case "linkCard": {
+        const url = safeHref(o.attrs?.url);
+        if (!url) return null;
+        const img = o.attrs?.imageFileId;
+        return {
+          type: "linkCard",
+          attrs: {
+            url,
+            title: str(o.attrs?.title, 300),
+            site: str(o.attrs?.site, 100),
+            imageFileId: typeof img === "string" && UUID.test(img) ? img : null,
+          },
+        };
+      }
+      case "embed": {
+        const provider = o.attrs?.provider;
+        const src = o.attrs?.src;
+        const url = safeHref(o.attrs?.url);
+        if (
+          (provider !== "instagram" && provider !== "tiktok") ||
+          typeof src !== "string" ||
+          !EMBED_SRC[provider].test(src) ||
+          !url
+        )
+          return null;
+        return { type: "embed", attrs: { provider, src, url } };
+      }
       case "image":
       case "audio":
       case "video":
@@ -168,6 +204,8 @@ export function docToPlain(doc: WriteupDoc, opts: { markHeadings?: boolean } = {
       else if (FILE_NODES.has(n.type)) out.push(`[${n.type}: ${String(n.attrs?.name ?? "")}]`);
       else if (n.type === "youtube")
         out.push(`[video: https://youtu.be/${String(n.attrs?.videoId)}]`);
+      else if (n.type === "linkCard" || n.type === "embed")
+        out.push(`[${n.attrs?.title ? `${String(n.attrs.title)} ` : ""}${String(n.attrs?.url)}]`);
     }
   };
   walk(doc.content);
@@ -272,4 +310,24 @@ export function markdownToNodes(md: string): DocNode[] {
     else nodes.push({ type: "paragraph", content: inlineMd(line) });
   }
   return nodes;
+}
+
+/**
+ * Link media as plain linked text (exports and anything that does not draw
+ * cards or frames): "Title — https://…", the whole line a link.
+ */
+export function flattenLinks(doc: WriteupDoc): WriteupDoc {
+  const walk = (nodes: DocNode[]): DocNode[] =>
+    nodes.map((n) => {
+      if (n.type === "linkCard" || n.type === "embed") {
+        const url = String(n.attrs?.url ?? "");
+        const label = n.attrs?.title ? `${String(n.attrs.title)} — ${url}` : url;
+        return {
+          type: "paragraph",
+          content: [{ type: "text", text: label, marks: [{ type: "link", attrs: { href: url } }] }],
+        };
+      }
+      return n.content ? { ...n, content: walk(n.content) } : n;
+    });
+  return { ...doc, content: walk(doc.content ?? []) };
 }

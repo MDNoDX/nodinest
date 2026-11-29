@@ -138,7 +138,7 @@ export function imageCandidates(html: string, baseUrl: string): string[] {
 }
 
 /** The bytes of a real picture behind `url` (null when it is not one). */
-async function pictureAt(url: string): Promise<Buffer | null> {
+export async function pictureAt(url: string): Promise<Buffer | null> {
   const r = await safeFetch(url, {
     binary: true,
     maxBytes: IMAGE_MAX,
@@ -191,12 +191,26 @@ export async function coverFromLink(ctx: AppContext, raw: string) {
     }
   }
   if (!bytes) throw new AppError("VALIDATION", "no_image");
+  const fileId = await keepPicture(ctx, bytes, "cover");
+  return { fileId, from };
+}
+
+/**
+ * Keeps a picture found on the web as the actor's own file: a clean WebP
+ * (≤ 1400 × 2100), a cover (catalog) or a write-up's media.
+ */
+export async function keepPicture(
+  ctx: AppContext,
+  bytes: Buffer,
+  purpose: "cover" | "media",
+  resourceId: string | null = null,
+) {
   const webp = await sharp(bytes, { failOn: "none" })
     .rotate()
     .resize({ width: 1400, height: 2100, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 88, smartSubsample: true })
     .toBuffer();
-  const path = `${userPrefix(ctx.userId, "cover")}${crypto.randomUUID()}.webp`;
+  const path = `${userPrefix(ctx.userId, purpose)}${crypto.randomUUID()}.webp`;
   await putFile(path, new Uint8Array(webp), "image/webp");
   const [row] = await withUser(db, ctx, (tx) =>
     tx
@@ -205,14 +219,15 @@ export async function coverFromLink(ctx: AppContext, raw: string) {
         ownerId: ctx.userId,
         bucket: BLOB_BUCKET,
         path,
-        originalName: "cover.webp",
+        originalName: purpose === "cover" ? "cover.webp" : "image.webp",
         mimeType: "image/webp",
         sizeBytes: webp.byteLength,
-        purpose: "cover",
-        isCatalog: true,
+        purpose,
+        isCatalog: purpose === "cover",
+        resourceId: purpose === "media" ? resourceId : null,
         uploadedAt: new Date(),
       })
       .returning({ id: files.id }),
   );
-  return { fileId: row.id, from };
+  return row.id;
 }

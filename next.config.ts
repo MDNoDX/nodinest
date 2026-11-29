@@ -19,7 +19,8 @@ const csp = [
   "connect-src 'self' wss://generativelanguage.googleapis.com https://generativelanguage.googleapis.com",
   "worker-src 'self'",
   "manifest-src 'self'",
-  "frame-src https://www.youtube-nocookie.com",
+  // YouTube, and Instagram / TikTok posts made from a link in a write-up.
+  "frame-src https://www.youtube-nocookie.com https://www.instagram.com https://www.tiktok.com",
   // blob: = audiobook segments cached in the browser and played from memory.
   "media-src 'self' blob: https:",
   "object-src 'none'",

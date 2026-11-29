@@ -49,7 +49,14 @@ function Block({ n }: { n: Node }) {
     case "horizontalRule":
       return <hr className="border-border my-4" />;
     case "image":
-      return <img src={file} alt="" loading="lazy" className="mb-3 max-w-full rounded-lg" />;
+      return (
+        <img
+          src={file}
+          alt=""
+          loading="lazy"
+          className="mx-auto mb-3 max-h-[420px] max-w-full rounded-lg"
+        />
+      );
     case "audio":
       return <audio controls preload="none" src={file} className="mb-3 w-full" />;
     case "video":
@@ -60,9 +67,44 @@ function Block({ n }: { n: Node }) {
           src={`https://www.youtube-nocookie.com/embed/${n.attrs?.videoId}`}
           title={String(n.attrs?.title ?? "YouTube")}
           allow="encrypted-media; picture-in-picture"
-          className="mb-3 aspect-video w-full rounded-lg"
+          className="mb-3 aspect-video w-full max-w-[560px] rounded-lg"
         />
       );
+    case "embed":
+      return (
+        <iframe
+          src={String(n.attrs?.src)}
+          title={String(n.attrs?.provider ?? "post")}
+          allow="encrypted-media; picture-in-picture"
+          className="mb-3 h-[480px] w-[min(100%,340px)] rounded-lg"
+        />
+      );
+    case "linkCard": {
+      const img = n.attrs?.imageFileId ? `/api/files/${String(n.attrs.imageFileId)}?w=160` : null;
+      return (
+        <a
+          href={String(n.attrs?.url)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="border-border hover:bg-surface-2 mb-3 flex max-w-[520px] items-center gap-3 rounded-xl border p-2"
+        >
+          {img && (
+            <img
+              src={img}
+              alt=""
+              loading="lazy"
+              className="size-14 shrink-0 rounded-lg object-cover"
+            />
+          )}
+          <span className="min-w-0">
+            <span className="line-clamp-2 text-sm font-semibold">
+              {String(n.attrs?.title || n.attrs?.url)}
+            </span>
+            <span className="text-muted block truncate text-xs">{String(n.attrs?.site ?? "")}</span>
+          </span>
+        </a>
+      );
+    }
     default:
       return null;
   }

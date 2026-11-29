@@ -1416,9 +1416,7 @@
     "uploading": "Uploading: {name}",
     "added": "Added: {name}",
     "uploadFailed": "Upload failed",
-    "addImage": "Add image",
     "recordAudio": "Record audio",
-    "addFile": "PDF, audio or video file",
     "micDenied": "Microphone access is blocked",
     "cancel": "Cancel",
     "stop": "Stop and add",
@@ -1458,7 +1456,6 @@
     "askAiBook": "Write together with the AI",
     "backToBooks": "My books",
     "close": "Close",
-    "addYoutube": "Add a YouTube video",
     "youtubeHint": "Paste the video link — it shows inside the text. You can also paste a link straight into the text.",
     "youtubeInvalid": "This doesn’t look like a YouTube link",
     "insert": "Insert",
@@ -1475,7 +1472,11 @@
     "openNote": "Open note",
     "removeNoteMark": "Remove highlight",
     "quoteShort": "Quote",
-    "today": "Today: +{n} words ✍️"
+    "today": "Today: +{n} words ✍️",
+    "addMedia": "Add media: a picture, video, audio or PDF",
+    "removeLink": "Remove link",
+    "linkMaking": "Turning the link into media…",
+    "linkNotMedia": "No media came from this link — it stays a link"
   },
   "dates": {
     "kind": "Date kind",

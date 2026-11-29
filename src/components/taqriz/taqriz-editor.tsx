@@ -6,7 +6,7 @@ import { AiPanel, type AskRequest, type PanelTab } from "./ai-panel";
 import { useMediaDock, type DockSource, type StampEvent } from "@/components/media/media-dock";
 import { Placeholder } from "@tiptap/extensions";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { findWrapping } from "@tiptap/pm/transform";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
@@ -22,14 +22,12 @@ import {
   Heading3,
   Eraser,
   ExternalLink,
-  ImagePlus,
   Italic,
   List,
   ListOrdered,
   ListTree,
   Loader2,
   Mic,
-  MonitorPlay,
   NotebookPen,
   Paperclip,
   Pilcrow,
@@ -49,7 +47,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { importUrlAction } from "@/app/actions/catalog";
 import { storageStatusAction } from "@/app/actions/files";
 import { saveNoteAction, saveWriteupAction } from "@/app/actions/personal";
 import { ExportMenu } from "@/components/export/export-menu";
@@ -57,7 +54,6 @@ import { ShareSwitch } from "@/components/social/share-switch";
 import { Cover } from "@/components/library/cover";
 import { useRecorder } from "@/components/media/use-recorder";
 import { uploadMedia } from "@/lib/upload-media";
-import { youtubeIdFromUrl } from "@/lib/youtube";
 import { FindBar, RecordingBar } from "./bars";
 import { NoteMark } from "./note-mark";
 import { Outline } from "./outline";
@@ -74,8 +70,16 @@ import {
   type SaveState,
 } from "./taqriz-store";
 import { Tool } from "./tool";
-import { AudioNode, FileNode, ImageNode, VideoNode, YouTubeNode } from "./media-nodes";
-import { YouTubeDialog } from "./youtube-dialog";
+import {
+  AudioNode,
+  EmbedNode,
+  FileNode,
+  ImageNode,
+  LinkCardNode,
+  VideoNode,
+  YouTubeNode,
+} from "./media-nodes";
+import { linkMediaAction } from "@/app/actions/covers";
 import { cn } from "@/lib/cn";
 import { countWords, sanitizeDoc, type WriteupDoc } from "@/lib/writeup-doc";
 
@@ -130,7 +134,6 @@ export function TaqrizEditor({
   const conflicted = useRef(false);
   const [activePos, setActivePos] = useState<number | null>(null);
   const [outlineOpen, setOutlineOpen] = useState(false);
-  const pickImage = useRef<HTMLInputElement>(null);
   const pickFile = useRef<HTMLInputElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const rec = useRecorder();
@@ -144,7 +147,6 @@ export function TaqrizEditor({
     find: () => void;
   } | null>(null);
   const [findOpen, setFindOpen] = useState(false);
-  const [ytOpen, setYtOpen] = useState(false);
   const [findQ, setFindQ] = useState("");
   const [replaceQ, setReplaceQ] = useState("");
   const findInput = useRef<HTMLInputElement>(null);
@@ -259,6 +261,8 @@ export function TaqrizEditor({
       AudioNode,
       VideoNode,
       YouTubeNode,
+      LinkCardNode,
+      EmbedNode,
       FileNode,
       Find,
       Placeholder.configure({
@@ -274,7 +278,30 @@ export function TaqrizEditor({
         spellcheck: "true",
       },
       // Quote / chapter shortcuts (Settings) act on exactly the selected text, like the buttons.
-      handleKeyDown: (_view, e) => {
+      handleKeyDown: (view, e) => {
+        // Enter right after a link standing alone in its paragraph: the link
+        // becomes media (a video, a picture, a post's frame or a small card).
+        // Typing on after the link instead keeps it a plain link.
+        if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+          const { $from, empty } = view.state.selection;
+          const text = $from.parent.textContent.trim();
+          if (
+            empty &&
+            $from.parent.type.name === "paragraph" &&
+            $from.parentOffset === $from.parent.content.size &&
+            /^https?:\/\/\S+$/.test(text)
+          ) {
+            // The line breaks at once (typing goes on below); the link's own
+            // paragraph is replaced by the media when it arrives.
+            const after = $from.after();
+            const tr = view.state.tr.insert(after, view.state.schema.nodes.paragraph.create());
+            view.dispatch(
+              tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView(),
+            );
+            void linkToMedia(text);
+            return true;
+          }
+        }
         if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.code === "KeyF") {
           keyActions.current?.find();
           return true;
@@ -304,13 +331,7 @@ export function TaqrizEditor({
         return true;
       },
       handlePaste: (_view, event) => {
-        // A pasted YouTube link becomes a video in the text.
-        const pasted = event.clipboardData?.getData("text/plain").trim() ?? "";
-        const yt = /^https?:\/\/\S+$/.test(pasted) ? youtubeIdFromUrl(pasted) : null;
-        if (yt) {
-          insertYouTube(yt);
-          return true;
-        }
+        // A pasted link stays a link; Enter after it (alone on its line) makes it media.
         const imgs = [...(event.clipboardData?.files ?? [])].filter((f) =>
           f.type.startsWith("image/"),
         );
@@ -714,23 +735,40 @@ export function TaqrizEditor({
       .run();
   };
 
-  function insertYouTube(videoId: string) {
-    editorRef.current
-      ?.chain()
-      .focus()
-      .insertContent([{ type: "youtube", attrs: { videoId } }, { type: "paragraph" }])
-      .run();
-    // Then fill in the video's title (shown under it and in exports).
-    void importUrlAction(`https://www.youtube.com/watch?v=${videoId}`).then((r) => {
-      const ed = editorRef.current;
-      if (!r.ok || !r.data.title || !ed) return;
-      const tr = ed.state.tr;
-      ed.state.doc.descendants((n, pos) => {
-        if (n.type.name === "youtube" && n.attrs.videoId === videoId && !n.attrs.title)
-          tr.setNodeMarkup(pos, undefined, { ...n.attrs, title: r.data.title });
-      });
-      if (tr.docChanged) ed.view.dispatch(tr);
+  /** The paragraph that holds only `url` becomes media (Enter was pressed after it). */
+  async function linkToMedia(url: string) {
+    const busy = toast.loading(t("linkMaking"));
+    const r = await linkMediaAction(url, resource.id).catch(() => null);
+    toast.dismiss(busy);
+    const ed = editorRef.current;
+    if (!ed) return;
+    if (!r?.ok) {
+      toast.error(t("linkNotMedia"));
+      return;
+    }
+    // Found again by its text: other lines may have moved meanwhile.
+    let at: { from: number; to: number } | null = null;
+    ed.state.doc.descendants((n, pos) => {
+      if (at) return false;
+      if (n.type.name !== "paragraph") return true;
+      if (n.textContent.trim() === url) at = { from: pos, to: pos + n.nodeSize };
+      return false;
     });
+    if (!at) return; // the person changed or removed the link meanwhile
+    const m = r.data;
+    const node =
+      m.kind === "youtube"
+        ? { type: "youtube", attrs: { videoId: m.videoId, title: m.title } }
+        : m.kind === "image"
+          ? { type: "image", attrs: { fileId: m.fileId, name: m.name } }
+          : m.kind === "embed"
+            ? { type: "embed", attrs: { provider: m.provider, src: m.src, url: m.url } }
+            : {
+                type: "linkCard",
+                attrs: { url: m.url, title: m.title, site: m.site, imageFileId: m.imageFileId },
+              };
+    // Replaced without moving the person's cursor or the focus.
+    ed.chain().insertContentAt(at, node, { updateSelection: false }).run();
   }
 
   /** Upload → insert as image / audio / video / file block at the cursor. */
@@ -1027,6 +1065,15 @@ export function TaqrizEditor({
             >
               <ListTree className="size-4" /> {chapters.length}
             </button>
+            {/* Search first: the most used tool, always at the left edge. */}
+            <Tool
+              label={t("find")}
+              on={findOpen}
+              onClick={() => (findOpen ? closeFind() : openFind())}
+            >
+              <Search className="size-4" />
+            </Tool>
+            <span className="bg-border mx-1 h-5 w-px shrink-0" />
             <Tool
               label={t("text")}
               on={!info?.h2 && !info?.h3}
@@ -1107,20 +1154,9 @@ export function TaqrizEditor({
             </Tool>
             <span className="bg-border mx-1 h-5 w-px shrink-0" />
             <input
-              ref={pickImage}
-              type="file"
-              accept="image/*"
-              multiple
-              hidden
-              onChange={(e) => {
-                if (e.target.files?.length) void insertFiles([...e.target.files]);
-                e.target.value = "";
-              }}
-            />
-            <input
               ref={pickFile}
               type="file"
-              accept="application/pdf,audio/*,video/mp4,video/webm,video/quicktime"
+              accept="image/*,application/pdf,audio/*,video/mp4,video/webm,video/quicktime"
               multiple
               hidden
               onChange={(e) => {
@@ -1128,9 +1164,6 @@ export function TaqrizEditor({
                 e.target.value = "";
               }}
             />
-            <Tool label={t("addImage")} onClick={() => pickImage.current?.click()}>
-              <ImagePlus className="size-4" />
-            </Tool>
             <Tool
               label={
                 rec.state === "denied" || rec.state === "nomic" || rec.state === "error"
@@ -1148,18 +1181,8 @@ export function TaqrizEditor({
             >
               <Mic className="size-4" />
             </Tool>
-            <Tool label={t("addFile")} onClick={() => pickFile.current?.click()}>
+            <Tool label={t("addMedia")} onClick={() => pickFile.current?.click()}>
               <Paperclip className="size-4" />
-            </Tool>
-            <Tool label={t("addYoutube")} onClick={() => setYtOpen(true)}>
-              <MonitorPlay className="size-4" />
-            </Tool>
-            <Tool
-              label={t("find")}
-              on={findOpen}
-              onClick={() => (findOpen ? closeFind() : openFind())}
-            >
-              <Search className="size-4" />
             </Tool>
             <Tool
               label={t("aiPanel")}
@@ -1360,7 +1383,6 @@ export function TaqrizEditor({
           />
         </aside>
       )}
-      <YouTubeDialog open={ytOpen} onOpenChange={setYtOpen} onInsert={insertYouTube} />
     </div>
   );
 }

@@ -68,7 +68,9 @@ export const useMediaDock = () => useContext(Ctx);
 
 const YT_ORIGIN = "https://www.youtube-nocookie.com";
 const STORE = "nn:dock";
-const RATES = [1, 1.25, 1.5, 1.75, 2, 0.75];
+const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
+/** YouTube's own player goes no faster than 2×. */
+const YT_MAX_RATE = 2;
 const keyOf = (s: DockSource) => (s.kind === "youtube" ? `yt:${s.id}` : `f:${s.src}`);
 
 export { fmtClock };
@@ -447,13 +449,23 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
             onPointerDown={startDrag}
             onDoubleClick={() => setDockPrefs({ pos: null })}
             title={t("drag")}
-            aria-hidden
             className={cn(
-              "bg-surface-2/70 text-muted flex h-5 touch-none items-center justify-center",
+              "bg-surface-2/70 text-muted relative flex h-7 touch-none items-center justify-center",
               dragging ? "cursor-grabbing" : "cursor-grab",
             )}
           >
-            <GripHorizontal className="size-4" />
+            <GripHorizontal className="size-4" aria-hidden />
+            {/* Close sits in the top-right corner, where every app keeps it. */}
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={close}
+              className="hover:bg-danger/15 hover:text-danger text-foreground/70 absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 place-items-center rounded-full transition-colors"
+              aria-label={t("close")}
+              title={t("close")}
+            >
+              <X className="size-4" />
+            </button>
           </div>
           {/* The element stays mounted when minimised, so playback never stops. */}
           <div
@@ -523,15 +535,6 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
               >
                 <FilePenLine className="size-4" />
               </Link>
-              <button
-                type="button"
-                onClick={close}
-                className="text-muted hover:text-foreground shrink-0 rounded-md p-1"
-                aria-label={t("close")}
-                title={t("close")}
-              >
-                <X className="size-4" />
-              </button>
             </div>
             <input
               type="range"
@@ -568,15 +571,12 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
                 {fmtClock(st.time)}
                 {st.duration ? ` / ${fmtClock(st.duration)}` : ""}
               </span>
-              <button
-                type="button"
-                onClick={() => setRate(RATES[(RATES.indexOf(st.rate) + 1) % RATES.length] ?? 1)}
-                className="text-muted hover:text-foreground hover:bg-surface-2 ml-auto rounded-md px-1.5 py-1 text-xs font-semibold tabular-nums"
-                aria-label={t("speed")}
-                title={t("speed")}
-              >
-                {st.rate}×
-              </button>
+              <SpeedMenu
+                rate={st.rate}
+                rates={isYt ? RATES.filter((r) => r <= YT_MAX_RATE) : RATES}
+                label={t("speed")}
+                onPick={setRate}
+              />
               <IconBtn label={`${t("stamp")} (${kl("stamp")})`} onClick={stamp}>
                 <Clock className="size-4" />
               </IconBtn>
@@ -621,5 +621,71 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
         </aside>
       )}
     </Ctx.Provider>
+  );
+}
+
+/** The speed button: a tap opens every speed (0.75× … 2.5×), the current one marked. */
+function SpeedMenu({
+  rate,
+  rates,
+  label,
+  onPick,
+}: {
+  rate: number;
+  rates: number[];
+  label: string;
+  onPick: (r: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative ml-auto">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        className="text-muted hover:text-foreground hover:bg-surface-2 rounded-md px-1.5 py-1 text-xs font-semibold tabular-nums"
+        aria-label={label}
+        title={label}
+      >
+        {rate}×
+      </button>
+      {open && (
+        <>
+          <button
+            type="button"
+            aria-hidden
+            tabIndex={-1}
+            className="fixed inset-0 z-10 cursor-default"
+            onClick={() => setOpen(false)}
+          />
+          <ul
+            role="listbox"
+            aria-label={label}
+            className="border-border bg-surface animate-scale-in absolute right-0 bottom-full z-20 mb-1 grid w-24 grid-cols-2 gap-0.5 rounded-xl border p-1 shadow-xl"
+          >
+            {rates.map((r) => (
+              <li key={r}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={r === rate}
+                  onClick={() => {
+                    onPick(r);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    "w-full rounded-lg px-1 py-1 text-xs font-semibold tabular-nums",
+                    r === rate ? "bg-primary text-primary-foreground" : "hover:bg-surface-2",
+                  )}
+                >
+                  {r}×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
