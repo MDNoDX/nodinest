@@ -67,10 +67,8 @@ const key = () => {
 
 export const tgStorageReady = () => !!process.env.TELEGRAM_BOT_TOKEN && !!chat() && !!key();
 /**
- * Moving big files INTO Telegram: off unless TG_MOVE_BIG_FILES=1. On Netlify
- * (functions in us-east-2) reading a part back from Telegram takes over a
- * minute, past the 60 s limit, so files stay in Netlify Blobs; files already
- * in Telegram can still be read.
+ * Moving big files INTO Telegram: off unless TG_MOVE_BIG_FILES=1. Every file
+ * lives in Vercel Blob (Pro); files moved into Telegram earlier can still be read.
  */
 export const tgMoveOn = () => tgStorageReady() && process.env.TG_MOVE_BIG_FILES === "1";
 

@@ -11,9 +11,9 @@ const config: CapacitorConfig = {
   appName: "Röznoma",
   webDir: "www",
   server: {
-    url: process.env.ROZNOMA_URL ?? "https://nodinest.netlify.app",
+    url: process.env.ROZNOMA_URL ?? "https://roznoma.app",
     errorPath: "offline.html",
-    allowNavigation: ["nodinest.netlify.app"],
+    allowNavigation: ["roznoma.app", "www.roznoma.app"],
   },
   ios: { contentInset: "automatic", limitsNavigationsToAppBoundDomains: true, scheme: "Roznoma" },
   android: { allowMixedContent: false },

@@ -23,6 +23,7 @@ const uzPrivacy: LegalDoc = {
         "Botga yoki «Adminga yoziş» orqali yuborgan xabarlaringiz.",
         "Çatlardagi xabarlaringiz va ular bilan yuborgan fayllaringiz: saytda ularni faqat siz va suhbatdoşingiz köradi, admin bölimida ham körinmaydi. Öçirgan xabaringiz ikki tomondan ham yöqoladi.",
         "Qurilmada bildirişnomani yoqsangiz, brauzeringiz bergan manzil saqlanadi; bildirişnoma brauzer xizmati (Google, Apple, Mozilla) orqali yetkaziladi.",
+        "Qaysi sahifalar necha marta oçilgani (Vercel Web Analytics): cookie'siz, hisobingiz yoki ID'laringizsiz, faqat umumiy sanoq.",
       ],
     },
     {
@@ -71,6 +72,7 @@ const enPrivacy: LegalDoc = {
         "Messages you send to the bot or through “Write to the admin”.",
         "Your messages in Chats and the files sent with them: on the site only you and the person you talk to see them; they are not shown in the admin pages either. A message you delete is gone for both of you.",
         "If you turn on notifications on a device, the address your browser gives is kept; notifications are delivered through the browser's push service (Google, Apple, Mozilla).",
+        "How often pages are opened (Vercel Web Analytics): no cookies, no account or ids, only overall counts.",
       ],
     },
     {

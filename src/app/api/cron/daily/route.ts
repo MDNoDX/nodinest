@@ -7,12 +7,11 @@ import { sweepOrphanBlobs } from "@/server/storage";
 import { moveWaiting } from "@/server/tg-storage";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
- * The daily job, started by the Netlify scheduled function
- * (netlify/functions/cron-daily.mts). Netlify gives a function 60 s, so the
- * slow steps get small budgets; what is left waits for the next day.
+ * The daily job: Vercel cron (vercel.json) at 04:00 UTC = 09:00 in Tashkent,
+ * with the CRON_SECRET header. Five minutes are enough for every step.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -21,7 +20,7 @@ export async function GET(req: NextRequest) {
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want))
     return new Response("forbidden", { status: 403 });
   // Big files still in Blob move to the Telegram store, then the summary.
-  await moveWaiting(20_000, 5).catch(() => 0);
+  await moveWaiting(120_000, 20).catch(() => 0);
   await sweepOrphanBlobs().catch((e) => console.error("sweep", e));
   await dailyNudges().catch((e) => console.error("nudges", e));
   // A sure run in the morning (09:00-10:00 in Tashkent): the day's plan list

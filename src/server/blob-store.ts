@@ -1,21 +1,22 @@
 /**
- * The file store: Netlify Blobs (store "files"), with a folder on disk when the
- * app runs outside Netlify (local dev, tests). A file is kept in PARTS of
- * ≤ PART_BYTES plus a small manifest under its own path:
+ * The file store: Vercel Blob (private store, keys under `files/`), with a
+ * folder on disk when the app runs without a Blob token (local dev, tests). A
+ * file is kept in PARTS of ≤ PART_BYTES plus a small manifest under its own path:
  *   `<path>`          → JSON { size, contentType, parts: [bytes…], uploadedAt }
  *   `<path>~p<index>` → the bytes of one part
- * Parts let the browser upload big files through a function (Netlify takes
- * ≤ 6 MB per request, base64 included) and let reads serve byte ranges
- * (Blobs has no range reads of its own), so video seeking works.
+ * Parts let the browser upload big files through a function (a request body is
+ * at most 4.5 MB on Vercel) and let reads serve byte ranges part by part, so
+ * video seeking works. (The layout came from the Netlify Blobs months; every key
+ * was carried over to Vercel Blob unchanged on 2026-11-29.)
  */
 import "server-only";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-/** `files.bucket` of a file kept here (Vercel Blob's were moved in, 0055). */
+/** `files.bucket` of a file kept here. */
 export const BLOB_BUCKET = "blob";
 
-/** 3 MB: ~4 MB once base64-encoded, under Netlify's 6 MB request limit. */
+/** 3 MB: ~4 MB once base64-encoded, under Vercel's 4.5 MB request body limit. */
 export const PART_BYTES = 3 * 1024 * 1024;
 
 export type BlobManifest = {
@@ -33,49 +34,66 @@ type Backend = {
 };
 
 const partKey = (p: string, i: number) => `${p}~p${i}`;
+/** Every key of ours lives under this folder of the store (old files keep their own paths). */
+const ROOT = "files/";
 
 /**
- * Production always uses Netlify Blobs (a missing context throws instead of
+ * Production always uses Vercel Blob (a missing token throws instead of
  * quietly writing to a function's throwaway disk). The disk store is for
  * development, tests, or NN_LOCAL_BLOBS=1 (e.g. `next start` on this Mac).
  */
-function useNetlify() {
+function useVercel() {
   if (process.env.NN_LOCAL_BLOBS === "1") return false;
-  return (
-    process.env.NODE_ENV === "production" ||
-    !!process.env.NETLIFY_BLOBS_CONTEXT ||
-    !!(process.env.NETLIFY_SITE_ID && process.env.NETLIFY_BLOBS_TOKEN)
-  );
+  return process.env.NODE_ENV === "production" || !!process.env.BLOB_READ_WRITE_TOKEN;
 }
 
 let backend: Promise<Backend> | null = null;
 function store(): Promise<Backend> {
   backend ??= (async (): Promise<Backend> => {
-    if (useNetlify()) {
-      const { getStore } = await import("@netlify/blobs");
-      const explicit =
-        process.env.NETLIFY_SITE_ID && process.env.NETLIFY_BLOBS_TOKEN
-          ? { siteID: process.env.NETLIFY_SITE_ID, token: process.env.NETLIFY_BLOBS_TOKEN }
-          : {};
-      const s = getStore({ name: "files", consistency: "strong", ...explicit });
+    if (useVercel()) {
+      const blob = await import("@vercel/blob");
+      const token = process.env.BLOB_READ_WRITE_TOKEN;
+      if (!token) throw new Error("BLOB_READ_WRITE_TOKEN is not set");
       return {
         set: async (k, d) => {
-          await s.set(k, typeof d === "string" ? d : (d.slice().buffer as ArrayBuffer));
+          await blob.put(ROOT + k, typeof d === "string" ? d : Buffer.from(d), {
+            access: "private",
+            token,
+            addRandomSuffix: false,
+            allowOverwrite: true,
+            contentType: typeof d === "string" ? "application/json" : "application/octet-stream",
+            // Parts never change; a manifest is rewritten only by its own upload.
+            cacheControlMaxAge: k.includes("~p") ? 31_536_000 : 60,
+          });
         },
         get: async (k) => {
-          const b = await s.get(k, { type: "arrayBuffer" });
-          return b ? new Uint8Array(b) : null;
+          // A manifest is read from the origin (it may have just been written);
+          // parts never change and may come from the CDN.
+          const r = await blob
+            .get(ROOT + k, { access: "private", token, useCache: k.includes("~p") })
+            .catch((e: unknown) => {
+              if (e instanceof blob.BlobNotFoundError) return null;
+              throw e;
+            });
+          if (!r || r.statusCode !== 200 || !r.stream) return null;
+          return new Uint8Array(await new Response(r.stream).arrayBuffer());
         },
-        del: (k) => s.delete(k),
+        del: async (k) => {
+          await blob.del(ROOT + k, { token }).catch(() => {});
+        },
         list: async (prefix) => {
           const keys: string[] = [];
-          for await (const page of s.list({ prefix, paginate: true }))
-            for (const b of page.blobs) keys.push(b.key);
+          let cursor: string | undefined;
+          do {
+            const page = await blob.list({ prefix: ROOT + prefix, cursor, limit: 1000, token });
+            for (const b of page.blobs) keys.push(b.pathname.slice(ROOT.length));
+            cursor = page.hasMore ? page.cursor : undefined;
+          } while (cursor);
           return keys;
         },
       };
     }
-    // Outside Netlify: plain files under .blobs/ (gitignored). Keys are encoded
+    // Without a Blob token: plain files under .blobs/ (gitignored). Keys are encoded
     // into one flat name each, so a key can never climb out of the folder.
     const dir = path.join(process.cwd(), ".blobs", "files");
     await mkdir(dir, { recursive: true });
@@ -97,7 +115,7 @@ function store(): Promise<Backend> {
   return backend;
 }
 
-/** Uploads always work: Netlify in production, a folder on disk elsewhere. */
+/** Uploads always work: Vercel Blob in production, a folder on disk elsewhere. */
 export function blobStoreReady() {
   return process.env.BLOBS_DISABLED !== "1";
 }

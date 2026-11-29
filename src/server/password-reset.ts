@@ -26,7 +26,7 @@ import { tgTo } from "./monitor/telegram";
 import { hitRateLimit } from "./rate-limit";
 
 const TTL = 10 * 60_000;
-const site = () => process.env.BETTER_AUTH_URL ?? "https://nodinest.netlify.app";
+const site = () => process.env.BETTER_AUTH_URL ?? "https://roznoma.app";
 /** The letter's button: the login form opens on the right step with the code filled in. */
 const formLink = (who: string, code: string, signup = false) =>
   `${site()}/login?${new URLSearchParams({ who, code, ...(signup ? { signup: "1" } : {}) })}`;

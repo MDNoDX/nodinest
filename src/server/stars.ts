@@ -192,7 +192,7 @@ export async function onStarsPaid(
           [
             {
               text: "Röznoma'ni oçish",
-              url: `${process.env.BETTER_AUTH_URL ?? "https://nodinest.netlify.app"}/premium`,
+              url: `${process.env.BETTER_AUTH_URL ?? "https://roznoma.app"}/premium`,
             },
           ],
         ],

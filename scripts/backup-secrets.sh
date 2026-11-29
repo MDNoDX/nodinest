@@ -7,6 +7,6 @@ R=MDNoDX/nodinest-backups
 val() { grep -E "^$1=" .env.netlify | head -1 | cut -d= -f2- | sed 's/^"//; s/"$//'; }
 val BACKUP_PASSPHRASE | gh secret set BACKUP_PASSPHRASE --repo "$R"
 val CRON_SECRET | gh secret set CRON_SECRET --repo "$R"
-printf 'https://nodinest.netlify.app' | gh secret set SITE_URL --repo "$R"
+printf 'https://roznoma.app' | gh secret set SITE_URL --repo "$R"
 gh secret list --repo "$R"
 gh workflow run backup --repo "$R" && echo "First backup started: https://github.com/$R/actions"

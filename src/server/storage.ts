@@ -1,6 +1,6 @@
 /**
- * File storage in our blob store (`blob-store.ts`: Netlify Blobs, a folder on
- * disk outside Netlify). Flow:
+ * File storage in our blob store (`blob-store.ts`: Vercel Blob, a folder on
+ * disk without a Blob token). Flow:
  *  1. Browser asks /api/blob/upload for a ticket (auth + type/size/path checks
  *     happen in `authorizeUpload`), then sends the file there in parts.
  *  2. Browser calls `registerUpload`; the server verifies the stored object

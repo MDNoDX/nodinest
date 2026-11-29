@@ -8,7 +8,7 @@ import { authorizeUpload } from "@/server/storage";
 import { apiError } from "../../_utils";
 
 /**
- * Uploads in parts (Netlify takes ≤ 6 MB per request):
+ * Uploads in parts (a Vercel function takes ≤ 4.5 MB per request):
  *  POST {pathname, purpose, size, mime} → auth + type/size/path/quota checks →
  *       { pathname (with a random suffix), ticket, partBytes }
  *  PUT  ?ticket=…&i=<index>[&last=1]  body = the part's bytes

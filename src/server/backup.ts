@@ -1,7 +1,7 @@
 /**
  * What the daily backup (GitHub Actions in the private repo
  * MDNoDX/nodinest-backups, see docs/BACKUP.md) copies of the files: every
- * stored file of the `files` table, wherever it lives (Netlify Blobs or the
+ * stored file of the `files` table, wherever it lives (Vercel Blob or the
  * Telegram store), read in byte ranges small enough for one function answer.
  * Only the backup job may call this (CRON_SECRET), never a user.
  */
@@ -13,7 +13,7 @@ import { files } from "@/db/schema";
 import { headFile, streamFile } from "./blob-store";
 import { partsSize, streamParts, tgStorageReady, type TgPart } from "./tg-storage";
 
-/** ≤ 4 MB per answer (Netlify streams ≤ 20 MB; small pieces retry cheaply). */
+/** ≤ 4 MB per answer (small pieces retry cheaply). */
 export const BACKUP_RANGE = 4 * 1024 * 1024;
 
 export function backupAllowed(authorization: string | null) {
