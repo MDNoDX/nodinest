@@ -270,7 +270,12 @@
     "plansNext": "Navbatdagi rejalar",
     "openRoznoma": "Rejalarni oçiş",
     "publicView": "Oçiq profilim",
-    "editProfile": "Profilni tahrirlaş"
+    "editProfile": "Profilni tahrirlaş",
+    "finishedKinds": {
+      "books": "Kitoblar",
+      "media": "Video va audio",
+      "papers": "Maqola va hujjatlar"
+    }
   },
   "types": {
     "book": "Kitob",

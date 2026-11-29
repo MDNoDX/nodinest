@@ -270,7 +270,12 @@
     "plansNext": "Ближайшие планы",
     "openRoznoma": "Открыть планы",
     "publicView": "Мой открытый профиль",
-    "editProfile": "Изменить профиль"
+    "editProfile": "Изменить профиль",
+    "finishedKinds": {
+      "books": "Книги",
+      "media": "Видео и аудио",
+      "papers": "Статьи и документы"
+    }
   },
   "types": {
     "book": "Книга",

@@ -323,7 +323,7 @@ export default async function DashboardPage() {
                   A scroller clips on every side, so it leaves room inside for the
                   turned book, its shadow and the hover lift (pt / px / pb), and
                   snapping stops at that inner edge (scroll-px); the ends fade instead of cutting a book. */}
-              <ul className="no-scrollbar flex snap-x scroll-px-5 gap-5 overflow-x-auto overscroll-x-contain px-5 pt-3 pb-6 [mask-image:linear-gradient(90deg,transparent,#000_14px,#000_calc(100%-14px),transparent)]">
+              <ul className="no-scrollbar flex snap-x scroll-px-5 gap-5 overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(90deg,transparent,#000_14px,#000_calc(100%-14px),transparent)] px-5 pt-3 pb-6">
                 {reading.map((r) => {
                   const pct =
                     r.progressTotal && r.progressCurrent != null
@@ -397,30 +397,68 @@ export default async function DashboardPage() {
               {finished.length === 0 ? (
                 <p className="text-muted text-sm">{t("dashboard.emptyFinished")}</p>
               ) : (
-                <ul className="grid grid-cols-3 gap-3 sm:grid-cols-6 2xl:grid-cols-9">
-                  {finished.map((r) => (
-                    <li key={r.id}>
-                      <Link
-                        href={`/library/${r.resourceId}`}
-                        title={r.title}
-                        className="group block"
+                <div className="flex flex-col gap-5">
+                  {/* Each kind keeps its own shape: books stand, videos and audio
+                      lie wide, articles are sheets of paper. */}
+                  {(
+                    [
+                      ["books", finished.filter((r) => r.type === "book" || r.type === "course")],
+                      [
+                        "media",
+                        finished.filter((r) =>
+                          ["video", "lecture", "podcast", "interview"].includes(r.type),
+                        ),
+                      ],
+                      [
+                        "papers",
+                        finished.filter(
+                          (r) =>
+                            ![
+                              "book",
+                              "course",
+                              "video",
+                              "lecture",
+                              "podcast",
+                              "interview",
+                            ].includes(r.type),
+                        ),
+                      ],
+                    ] as const
+                  )
+                    .filter(([, list]) => list.length)
+                    .map(([kind, list]) => (
+                      <ul
+                        key={kind}
+                        aria-label={t(`dashboard.finishedKinds.${kind}`)}
+                        className={
+                          kind === "media"
+                            ? "grid grid-cols-2 gap-4 sm:grid-cols-3 2xl:grid-cols-4"
+                            : "grid grid-cols-3 gap-4 sm:grid-cols-6 2xl:grid-cols-9"
+                        }
                       >
-                        <Cover
-                          type={r.type}
-                          title={r.title}
-                          src={coverSrc(r)}
-                          className="aspect-[2/3] h-auto w-full shadow-sm transition-transform group-hover:-translate-y-1 group-hover:shadow-md"
-                        />
-                        {r.rating ? (
-                          <div className="mt-1 flex items-center gap-0.5 text-[11px] font-semibold tabular-nums">
-                            <Star className="size-3 fill-[var(--c-amber)] text-[var(--c-amber)]" />{" "}
-                            {r.rating}
-                          </div>
-                        ) : null}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
+                        {list.map((r) => (
+                          <li key={r.id} className="min-w-0">
+                            <Link
+                              href={`/library/${r.resourceId}`}
+                              title={r.title}
+                              className="group block"
+                            >
+                              <Cover type={r.type} title={r.title} src={coverSrc(r)} />
+                              {kind === "media" && (
+                                <p className="mt-1.5 line-clamp-2 text-xs font-medium">{r.title}</p>
+                              )}
+                              {r.rating ? (
+                                <div className="mt-1 flex items-center gap-0.5 text-[11px] font-semibold tabular-nums">
+                                  <Star className="size-3 fill-[var(--c-amber)] text-[var(--c-amber)]" />{" "}
+                                  {r.rating}
+                                </div>
+                              ) : null}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ))}
+                </div>
               )}
             </div>
           </Card>

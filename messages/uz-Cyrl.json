@@ -270,7 +270,12 @@
     "plansNext": "Навбатдаги режалар",
     "openRoznoma": "Режаларни очиш",
     "publicView": "Очиқ профилим",
-    "editProfile": "Профилни таҳрирлаш"
+    "editProfile": "Профилни таҳрирлаш",
+    "finishedKinds": {
+      "books": "Китоблар",
+      "media": "Видео ва аудио",
+      "papers": "Мақола ва ҳужжатлар"
+    }
   },
   "types": {
     "book": "Китоб",
