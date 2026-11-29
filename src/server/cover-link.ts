@@ -102,6 +102,23 @@ export function isbnIn(raw: string): string | null {
   return m10 ? m10[1].toUpperCase() : null;
 }
 
+/** An Amazon product number (ASIN) in an amazon.* or amzn.* link. */
+export function amazonAsin(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (!/(^|\.)amazon\.[a-z.]+$|(^|\.)amzn\.[a-z.]+$/.test(u.hostname)) return null;
+    return (
+      u.pathname
+        .match(
+          /\/(?:dp|gp\/product|gp\/aw\/d|exec\/obidos\/ASIN)\/([A-Z0-9]{10})(?![A-Z0-9])/i,
+        )?.[1]
+        ?.toUpperCase() ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** A Google Books volume id (books.google.*?id=… or /books/edition/_/…). */
 export function googleBooksId(raw: string): string | null {
   try {
@@ -237,69 +254,74 @@ export async function findCover(
 ): Promise<{ bytes: Buffer | null; from: string }> {
   const link = unwrapImageLink(raw);
   if (!/^https?:\/\//i.test(link)) throw new AppError("VALIDATION", "url");
-  let bytes: Buffer | null = null;
-  let from = link;
+  const got = (url: string, bytes: Buffer | null) => (bytes ? { bytes, from: url } : null);
+  const first = async (urls: string[]) => {
+    for (const u of urls) {
+      const b = await pictureAt(u);
+      if (b) return { bytes: b, from: u };
+    }
+    return null;
+  };
+
+  // 1. Links that name their picture: a video, a Google Books volume, an
+  //    Amazon product (Kindle books too), a pin, an ISBN — fast and exact.
   const yt = youtubeIdFromUrl(link);
-  if (yt) {
-    for (const size of ["maxresdefault", "sddefault", "hqdefault"]) {
-      from = `https://i.ytimg.com/vi/${yt}/${size}.jpg`;
-      bytes = await pictureAt(from);
-      if (bytes) break;
-    }
-  }
   const gb = googleBooksId(link);
-  if (!bytes && gb) {
-    for (const c of googleBooksCovers(gb)) {
-      bytes = await pictureAt(c);
-      if (bytes) {
-        from = c;
-        break;
-      }
-    }
+  const asin = amazonAsin(link);
+  const isbn = isbnIn(link);
+  const known = [
+    ...(yt
+      ? ["maxresdefault", "sddefault", "hqdefault"].map(
+          (x) => `https://i.ytimg.com/vi/${yt}/${x}.jpg`,
+        )
+      : []),
+    ...(gb ? googleBooksCovers(gb) : []),
+    ...(asin ? [`https://images-na.ssl-images-amazon.com/images/P/${asin}.01.LZZZZZZZ.jpg`] : []),
+    ...(isbn ? [`https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`] : []),
+  ];
+  const exact = await first(known);
+  if (exact) return exact;
+  if (/(^|\.)pinterest\.[a-z.]+$|(^|\.)pin\.it$/.test(hostOf(link))) {
+    const pin = await pinterestPicture(link);
+    const p = pin ? got(pin, await pictureAt(pin)) : null;
+    if (p) return p;
   }
-  if (!bytes) {
-    // The link may already be the picture.
-    bytes = await pictureAt(link);
-    from = link;
-  }
+
+  // 2. The link itself, then its page. A search engine's own page shows only
+  //    small thumbnails: its words are searched at once instead.
+  const searched = searchQueryOf(raw);
+  const byTitle = (q: string | null) =>
+    q
+      ? coversByTitle(q)
+          .then(bestCover)
+          .catch(() => null)
+      : Promise.resolve(null);
+  const early = searched ? byTitle(searched) : null;
+  const direct = await pictureAt(link);
+  if (direct) return { bytes: direct, from: link };
   let pageTitle: string | null = null;
-  if (!bytes) {
-    const page = await safeFetch(link, { maxBytes: PAGE_MAX, timeoutMs: 10_000 }).catch(() => null);
+  if (!searched) {
+    const page = await safeFetch(link, { maxBytes: PAGE_MAX, timeoutMs: 8_000 }).catch(() => null);
     if (page && page.status < 400 && /html/i.test(page.contentType)) {
       pageTitle = extractMeta(page.body, page.url).title;
-      for (const c of imageCandidates(page.body, page.url)) {
-        bytes = await pictureAt(c);
-        if (bytes) {
-          from = c;
-          break;
-        }
-      }
+      // The page's own pictures, best first, fetched together.
+      const list = imageCandidates(page.body, page.url).slice(0, 8);
+      const all = await Promise.all(list.map((u) => pictureAt(u).catch(() => null)));
+      const k = all.findIndex(Boolean);
+      if (k >= 0) return { bytes: all[k]!, from: list[k] };
     }
   }
-  // Pages that show nothing to a program (Pinterest, shops that block bots,
-  // a Google Images page copied from the address bar): find the same cover
-  // another way — the pin's own picture, the book's ISBN, or its title.
-  if (!bytes && /(^|\.)pinterest\.[a-z.]+$|(^|\.)pin\.it$/.test(hostOf(link))) {
-    const pin = await pinterestPicture(link);
-    if (pin) [bytes, from] = [await pictureAt(pin), pin];
-  }
-  const isbn = isbnIn(link);
-  if (!bytes && isbn) {
-    from = `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`;
-    bytes = await pictureAt(from);
-  }
-  if (!bytes) {
-    const q =
-      searchQueryOf(raw) ??
+
+  // 3. A search: what was searched, else the form's title, the page's title
+  //    or the link's words.
+  const best =
+    (await early) ??
+    (await byTitle(
       tidyQuery(hint) ??
-      (pageTitle ? tidyQuery(pageTitle.split(/\s[|–—-]\s|\s:\s/)[0]) : null) ??
-      slugWords(link);
-    if (q) {
-      const best = await bestCover(await coversByTitle(q));
-      if (best) [bytes, from] = [best.bytes, best.url];
-    }
-  }
-  return { bytes, from };
+        (pageTitle ? tidyQuery(pageTitle.split(/\s[|–—-]\s|\s:\s/)[0]) : null) ??
+        slugWords(link),
+    ));
+  return best ? { bytes: best.bytes, from: best.url } : { bytes: null, from: link };
 }
 
 /** Not a cover: ads, video frames, avatars, logos. */

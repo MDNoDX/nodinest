@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/db", () => ({ db: {}, withUser: vi.fn() }));
 const {
+  amazonAsin,
   bingPictures,
   googleBooksId,
   imageCandidates,
@@ -60,6 +61,11 @@ describe("cover when the page shows nothing", () => {
     expect(isbnIn("https://www.amazon.com/Atomic-Habits/dp/0735211299")).toBe("0735211299");
     expect(isbnIn("https://shop.uz/book?isbn=978-9943-01-234-5")).toBe("9789943012345");
     expect(isbnIn("https://www.amazon.com/dp/B07D23CFGR")).toBeNull();
+    expect(amazonAsin("https://www.amazon.com/Atomic-Habits-ebook/dp/B07D23CFGR?tag=x")).toBe(
+      "B07D23CFGR",
+    );
+    expect(amazonAsin("https://www.amazon.de/gp/product/0735211299/")).toBe("0735211299");
+    expect(amazonAsin("https://example.com/dp/B07D23CFGR")).toBeNull();
     expect(googleBooksId("https://books.google.com/books?id=XfFvDwAAQBAJ")).toBe("XfFvDwAAQBAJ");
     expect(googleBooksId("https://www.google.com/books/edition/Atomic_Habits/XfFvDwAAQBAJ")).toBe(
       "XfFvDwAAQBAJ",

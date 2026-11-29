@@ -4,7 +4,26 @@
   "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npm run db:migrate || exit 1; fi; npm run build",
   "regions": ["fra1"],
   "crons": [
-    { "path": "/api/cron/daily", "schedule": "0 4 * * *" },
-    { "path": "/api/cron/reminders", "schedule": "* * * * *" }
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/reminders",
+      "schedule": "* * * * *"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/:path((?!api/|_next/|sw\\.js|manifest).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "nodinest.vercel.app"
+        }
+      ],
+      "destination": "https://roznoma.app/:path",
+      "permanent": false
+    }
   ]
 }

@@ -23,7 +23,8 @@ export default async function MediaPage({ searchParams }: { searchParams: SP }) 
   const [items, asked, top] = await Promise.all([
     mediaFeed(ctx, { scope: user ? scope : "all", kind }),
     user ? myFollowRequests(ctx) : Promise.resolve([]),
-    ranking(),
+    // The ranking is for members only: a guest sees the posts, not who is most active.
+    user ? ranking() : Promise.resolve([]),
   ]);
   return (
     <>

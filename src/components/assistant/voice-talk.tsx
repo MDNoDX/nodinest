@@ -1,5 +1,5 @@
 "use client";
-import { Mic, MicOff, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -125,7 +125,8 @@ export function VoiceTalk({
   const te = useTranslations("errors");
   const [state, setState] = useState<OrbState>("idle");
   const [muted, setMuted] = useState(false);
-  const [caption, setCaption] = useState<{ heard: string; reply: string } | null>(null);
+  // What was heard / said goes into the chat (onTurn); the talk itself shows only the animation.
+  const [, setCaption] = useState<{ heard: string; reply: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cards, setCards] = useState<Visual[]>([]);
   const [voice, setVoice] = useState<"female" | "male">(() => {
@@ -708,16 +709,6 @@ export function VoiceTalk({
     });
   }, [voice, startLive, stopAudio]);
 
-  const interrupt = () => {
-    const x = r.current;
-    if (x.live2) {
-      if (x.state === "speaking") hush();
-      return;
-    }
-    if (x.state === "speaking") hush();
-    else if (x.state === "idle" && !x.muted) void listen();
-  };
-
   const toggleMute = () => {
     const m = !muted;
     setMuted(m);
@@ -726,6 +717,16 @@ export function VoiceTalk({
     if (m) {
       if (r.current.rec?.state === "recording") r.current.rec.stop();
     } else if (r.current.state === "idle") void listen();
+  };
+
+  /**
+   * A tap on the animation: an answer being spoken stops (it listens again);
+   * otherwise listening pauses, and the next tap resumes it.
+   */
+  const tap = () => {
+    const x = r.current;
+    if (x.state === "speaking" || x.state === "thinking") return hush();
+    toggleMute();
   };
 
   const status =
@@ -737,7 +738,7 @@ export function VoiceTalk({
           ? t("talkSpeaking")
           : muted
             ? t("talkPaused")
-            : t("talkTap");
+            : t("talkListening");
 
   return (
     <div
@@ -785,14 +786,22 @@ export function VoiceTalk({
         </button>
       </div>
 
+      {/* Only the animation: it listens by itself; a tap stops / pauses, the next resumes. */}
       <button
         type="button"
-        onClick={interrupt}
-        className="relative w-full max-w-[34rem] flex-1 outline-none"
+        onClick={tap}
+        className={cn(
+          "relative w-full max-w-[34rem] flex-1 touch-manipulation outline-none transition-opacity duration-300",
+          muted && "opacity-40",
+        )}
         aria-label={status}
+        aria-pressed={muted}
       >
         <VoiceOrb state={state} level={level} className="absolute inset-0 h-full w-full" />
       </button>
+      <p className="sr-only" aria-live="polite">
+        {status}
+      </p>
 
       {cards.length > 0 && (
         <div className="dark absolute top-16 right-4 z-10 hidden w-80 max-w-[40vw] flex-col gap-3 lg:flex">
@@ -801,63 +810,19 @@ export function VoiceTalk({
           ))}
         </div>
       )}
-      <div className="flex w-full max-w-xl flex-col items-center gap-3 px-6 pb-8 text-center">
+      <div className="flex w-full max-w-xl flex-col items-center gap-3 px-6 pb-[max(2rem,env(safe-area-inset-bottom))] text-center">
         {cards.length > 0 && (
           <div className="flex w-full flex-col gap-2 text-left lg:hidden">
             <VisualCard v={cards[0]} floating />
           </div>
         )}
-        <p className="text-sm font-medium text-white/80" aria-live="polite">
-          {status}
-        </p>
         {actionCards && (
           <div className="animate-scale-in flex max-h-[45vh] w-full flex-col gap-2 overflow-y-auto text-left">
             {actionCards}
             <p className="text-xs text-white/60">{t("sayYesNo")}</p>
           </div>
         )}
-        {!caption && cards.length === 0 && !actionCards && (
-          // What one can ask for: a quiz, a timeline, a comparison.
-          <div className="flex flex-col items-center gap-1.5 text-xs text-white/55">
-            <span className="font-semibold tracking-wide text-white/40 uppercase">
-              {t("talkTry")}
-            </span>
-            {(["talkIdea1", "talkIdea2", "talkIdea3"] as const).map((k) => (
-              <span key={k} className="rounded-full border border-white/10 px-3 py-1">
-                «{t(k)}»
-              </span>
-            ))}
-          </div>
-        )}
-        {caption && (
-          <div className="max-h-40 w-full overflow-y-auto text-sm leading-relaxed">
-            <p className="text-white/50">{caption.heard}</p>
-            <p className="mt-1 text-white/90">{caption.reply}</p>
-          </div>
-        )}
         {error && <p className="text-sm text-red-300">{error}</p>}
-        <div className="mt-2 flex items-center gap-4">
-          <button
-            type="button"
-            onClick={toggleMute}
-            className={cn(
-              "grid size-14 place-items-center rounded-full",
-              muted ? "bg-white text-black" : "bg-white/12 text-white hover:bg-white/20",
-            )}
-            aria-label={muted ? t("talkResume") : t("talkPause")}
-            aria-pressed={muted}
-          >
-            {muted ? <MicOff className="size-6" /> : <Mic className="size-6" />}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-14 place-items-center rounded-full bg-red-500 text-white hover:bg-red-600"
-            aria-label={t("talkEnd")}
-          >
-            <X className="size-6" />
-          </button>
-        </div>
       </div>
     </div>
   );
