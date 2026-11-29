@@ -1476,7 +1476,9 @@
     "addMedia": "Media qöşiş: rasm, video, audio yoki PDF",
     "removeLink": "Havolani olib taşlaş",
     "linkMaking": "Havola media qilinmoqda…",
-    "linkNotMedia": "Bu havoladan media çiqmadi — havola bölib qoldi"
+    "linkNotMedia": "Bu havoladan media çiqmadi — havola bölib qoldi",
+    "noteRemoved": "Qayd olib taşlandi",
+    "noteGrown": "Qayd kengaytirildi — bitta qayd bölib qoldi"
   },
   "dates": {
     "kind": "Sana turi",

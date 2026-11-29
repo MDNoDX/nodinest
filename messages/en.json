@@ -1476,7 +1476,9 @@
     "addMedia": "Add media: a picture, video, audio or PDF",
     "removeLink": "Remove link",
     "linkMaking": "Turning the link into media…",
-    "linkNotMedia": "No media came from this link — it stays a link"
+    "linkNotMedia": "No media came from this link — it stays a link",
+    "noteRemoved": "Note removed",
+    "noteGrown": "Note widened — still one note"
   },
   "dates": {
     "kind": "Date kind",

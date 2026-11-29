@@ -48,7 +48,7 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { storageStatusAction } from "@/app/actions/files";
-import { saveNoteAction, saveWriteupAction } from "@/app/actions/personal";
+import { deleteNoteAction, saveNoteAction, saveWriteupAction } from "@/app/actions/personal";
 import { ExportMenu } from "@/components/export/export-menu";
 import { ShareSwitch } from "@/components/social/share-switch";
 import { Cover } from "@/components/library/cover";
@@ -686,30 +686,86 @@ export function TaqrizEditor({
    * "Qaydnomaga": the selection is saved as a note (in Notes, linked to this
    * book) and highlighted here in the note colour, linked to that note.
    */
+  /**
+   * «Qaydnoma» on a selection, like a toggle:
+   *  - all of it already one note → that note is taken off (mark and the note itself);
+   *  - it overlaps notes but reaches past them → ONE note covering everything
+   *    (the first note grows, the others go), never a second copy;
+   *  - none → a new note, highlighted.
+   */
   const saveAsNote = async () => {
     if (!editor) return;
     const { from, to } = editor.state.selection;
-    const text = editor.state.doc.textBetween(from, to, "\n").trim();
-    if (!text) return;
-    const r = await saveNoteAction({
-      kind: "note",
-      body: text.slice(0, 50_000),
-      resourceId: resource.id,
+    if (from === to) return;
+    const noteType = editor.state.schema.marks.note;
+    // Every note touching the selection, with its whole range in the document.
+    const ranges = new Map<string, { from: number; to: number }>();
+    let unmarked = false;
+    editor.state.doc.nodesBetween(from, to, (n, pos) => {
+      if (!n.isText) return true;
+      const m = n.marks.find((x) => x.type === noteType);
+      const a = Math.max(pos, from);
+      const b = Math.min(pos + n.nodeSize, to);
+      if (!m) {
+        if (n.text?.slice(a - pos, b - pos).trim()) unmarked = true;
+        return false;
+      }
+      const id = String(m.attrs.noteId);
+      if (!ranges.has(id)) ranges.set(id, { from: pos, to: pos + n.nodeSize });
+      return false;
     });
+    // Widen each note's range to all of its marked text (it may reach past the selection).
+    for (const [id, r] of ranges) {
+      editor.state.doc.descendants((n, pos) => {
+        if (!n.isText) return true;
+        if (n.marks.some((x) => x.type === noteType && String(x.attrs.noteId) === id)) {
+          r.from = Math.min(r.from, pos);
+          r.to = Math.max(r.to, pos + n.nodeSize);
+        }
+        return false;
+      });
+    }
+    const ids = [...ranges.keys()];
+
+    // 1. The selection is (part of) one note only: take it off.
+    if (ids.length === 1 && !unmarked) {
+      const id = ids[0];
+      const r = ranges.get(id)!;
+      editor.chain().setTextSelection(r).unsetMark("note").setTextSelection(to).focus().run();
+      const res = await deleteNoteAction(id);
+      if (!res.ok) toast.error(t("noteSaveFailed"));
+      else toast.success(t("noteRemoved"));
+      return;
+    }
+
+    // 2. One note for the whole span (new, or the first one grown over the others).
+    const span = {
+      from: Math.min(from, ...[...ranges.values()].map((r) => r.from)),
+      to: Math.max(to, ...[...ranges.values()].map((r) => r.to)),
+    };
+    const text = editor.state.doc.textBetween(span.from, span.to, "\n").trim();
+    if (!text) return;
+    const keep = ids[0] ?? null;
+    const r = await saveNoteAction(
+      { kind: "note", body: text.slice(0, 50_000), resourceId: resource.id },
+      keep,
+    );
     if (!r.ok) return toast.error(t("noteSaveFailed"));
+    for (const id of ids.slice(1)) void deleteNoteAction(id);
     // Highlight it, unless the text moved while saving.
     if (
-      to <= editor.state.doc.content.size &&
-      editor.state.doc.textBetween(from, to, "\n").trim() === text
+      span.to <= editor.state.doc.content.size &&
+      editor.state.doc.textBetween(span.from, span.to, "\n").trim() === text
     )
       editor
         .chain()
-        .setTextSelection({ from, to })
+        .setTextSelection(span)
+        .unsetMark("note")
         .setMark("note", { noteId: r.data })
-        .setTextSelection(to)
+        .setTextSelection(span.to)
         .focus()
         .run();
-    toast.success(t("noteSaved"), {
+    toast.success(keep ? t("noteGrown") : t("noteSaved"), {
       action: { label: t("open"), onClick: () => window.open(`/notes/${r.data}`, "_blank") },
     });
   };
