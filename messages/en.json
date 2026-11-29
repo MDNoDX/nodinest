@@ -1814,7 +1814,7 @@
     "fullProgress": "Written: {done} / {total}",
     "fullResume": "Resume",
     "fullReady": "Full text ready — you can download it",
-    "fullNote": "Runs while this page is open; if you leave, “Resume” continues where it stopped. One AI request per 1.5 minutes of speech (5 minutes for a konspekt).",
+    "fullNote": "Works while the page is open; if closed, «Resume» continues where it stopped. Each 1–1.5 minutes of speech is one AI request; as soon as each chosen part ends, its summary is written too.",
     "delete": "Delete",
     "tabWrite": "Write",
     "writeHint": "The AI writes parts of your taqriz in your voice from your notes, quotes, the video's transcript / konspekt and what you have written so far. You see it before it goes in.",
@@ -1864,7 +1864,12 @@
     "proofTooLong": "The chapter is long — select the part to check (up to 4000 characters).",
     "applyFixes": "Apply the fixes",
     "proofChanges": "{n} word(s) corrected (green)",
-    "proofClean": "No mistakes found 👍"
+    "proofClean": "No mistakes found 👍",
+    "intervalLabel": "Summary every:",
+    "intervalMin": "{n} min",
+    "partsReady": "Part summaries: {n} / {total}",
+    "partKonspekt": "Summary of {from}–{to}",
+    "partEmpty": "No speech in this part."
   },
   "review": {
     "title": "Review",

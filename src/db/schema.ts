@@ -1081,6 +1081,10 @@ export const transcripts = nodinest.table(
     segments: jsonb("segments").notNull().default([]),
     /** Final text (Markdown) once every segment is written. */
     text: text("text"),
+    /** A konspekt is made for every this many seconds (60 | 300 | 600); NULL = none (old rows). */
+    intervalSeconds: integer("interval_seconds"),
+    /** [{ from, to, notes }]: the konspekt of each finished interval, in order. */
+    parts: jsonb("parts").notNull().default([]),
     status: text("status").notNull().default("running"),
     error: text("error"),
     geminiFile: text("gemini_file"),

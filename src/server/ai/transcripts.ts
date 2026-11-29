@@ -23,7 +23,7 @@ import { transcripts } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { readFileBytes } from "../storage";
 import { describeFiles } from "./media";
-import { generate, uploadToGemini } from "./gemini";
+import { generate, isAiConfigured, uploadToGemini } from "./gemini";
 import { clock, factsText, gate, langRule, resourceFacts } from "./study";
 import { aiLanguage, asLocale } from "@/i18n/config";
 
@@ -35,6 +35,9 @@ const BRIEF_SPAN = 45 * 60;
 
 type Source = { kind: "youtube"; id: string } | { kind: "file"; fileId: string };
 type Segment = { from: number; to: number; text: string };
+/** The konspekt of one interval (e.g. 05:00–10:00). */
+export type TranscriptPart = { from: number; to: number; notes: string };
+export const INTERVALS = [60, 300, 600] as const;
 type Brief = {
   language: string;
   topic: string;
@@ -52,6 +55,11 @@ export const startInput = z.object({
   mode: z.enum(["transcript", "notes"]),
   deep: z.boolean().default(true),
   durationSeconds: z.number().int().min(5).max(MAX_DURATION),
+  /** A konspekt for every this many seconds of a transcript. */
+  interval: z
+    .union([z.literal(60), z.literal(300), z.literal(600)])
+    .nullable()
+    .default(null),
 });
 
 export type TranscriptInfo = {
@@ -63,6 +71,9 @@ export type TranscriptInfo = {
   studied: boolean;
   error: string | null;
   createdAt: string;
+  interval: number | null;
+  /** Konspekts of the finished intervals, in order. */
+  parts: TranscriptPart[];
 };
 
 const info = (r: typeof transcripts.$inferSelect): TranscriptInfo => {
@@ -76,8 +87,39 @@ const info = (r: typeof transcripts.$inferSelect): TranscriptInfo => {
     studied: !!r.brief,
     error: r.error,
     createdAt: r.createdAt.toISOString(),
+    interval: r.intervalSeconds ?? null,
+    parts: (r.parts as TranscriptPart[]) ?? [],
   };
 };
+
+/** Seconds written per request: short (verbatim), and meeting every interval edge. */
+export function segmentLength(mode: string, interval: number | null) {
+  if (mode !== "transcript") return SEGMENT.notes;
+  if (interval === 60) return 60;
+  if (interval) return 75;
+  return SEGMENT.transcript;
+}
+
+/** The intervals [from, to] of a recording (the last one may be shorter). */
+export function intervalsOf(duration: number, interval: number) {
+  const out: { from: number; to: number }[] = [];
+  for (let a = 0; a < duration; a += interval)
+    out.push({ from: a, to: Math.min(a + interval, duration) });
+  return out;
+}
+
+/** Glues segment texts: a sentence cut at a segment edge continues in the next one. */
+function glue(texts: string[]) {
+  return texts
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .reduce((acc, t) => {
+      if (!acc) return t;
+      const open = !/[.!?…»"”:)\]]$/.test(acc);
+      const cont = /^[a-zа-яёʼ‘'(]/.test(t) || (/^[a-z]/i.test(t) && open && !/^#/.test(t));
+      return open && cont ? `${acc} ${t}` : `${acc}\n\n${t}`;
+    }, "");
+}
 
 async function load(ctx: AppContext, id: string) {
   const [r] = await withUser(db, ctx, (tx) =>
@@ -116,6 +158,7 @@ export async function startTranscript(ctx: AppContext, raw: unknown): Promise<Tr
         mode: a.mode,
         deep: a.deep,
         durationSeconds: a.durationSeconds,
+        intervalSeconds: a.mode === "transcript" ? a.interval : null,
       })
       .returning(),
   );
@@ -391,6 +434,98 @@ async function writeSegment(
   await save(ctx, r.id, { segments: [...segs, { from, to, text }] });
 }
 
+const konspektWord = (locale: string) =>
+  ({ uz: "Konspekt", "uz-Cyrl": "Конспект", ru: "Конспект", en: "Summary" })[locale] ?? "Konspekt";
+
+/** Finished intervals (fully transcribed) that have no konspekt yet. */
+function pendingParts(r: typeof transcripts.$inferSelect) {
+  if (r.mode !== "transcript" || !r.intervalSeconds) return [];
+  const segs = r.segments as Segment[];
+  const written = segs.at(-1)?.to ?? 0;
+  const have = new Set(((r.parts as TranscriptPart[]) ?? []).map((p) => p.from));
+  return intervalsOf(r.durationSeconds, r.intervalSeconds).filter(
+    (iv) => !have.has(iv.from) && written >= iv.to - 1,
+  );
+}
+
+/**
+ * Konspekts of finished intervals, several in one text-only request (cheap):
+ * the main points of each interval as bullets, in the reader's language.
+ */
+async function writeParts(
+  ctx: AppContext,
+  r: typeof transcripts.$inferSelect,
+  todo: { from: number; to: number }[],
+  locale: string,
+) {
+  const segs = r.segments as Segment[];
+  const brief = r.brief as Brief | null;
+  const blocks = todo.map((iv, i) => ({
+    i,
+    ...iv,
+    said: glue(segs.filter((x) => x.from >= iv.from && x.from < iv.to).map((x) => x.text)),
+  }));
+  let notes: Record<number, string> = {};
+  try {
+    const res = await generate(
+      [
+        {
+          role: "user",
+          parts: [
+            {
+              text: [
+                brief ? `BRIEF\n${briefText(brief)}` : "",
+                ...blocks.map(
+                  (b) =>
+                    `PART ${b.i} (${clock(b.from)}–${clock(b.to)})\n${b.said || "(no speech)"}`,
+                ),
+              ]
+                .filter(Boolean)
+                .join("\n\n"),
+            },
+          ],
+        },
+      ],
+      {
+        systemInstruction: [
+          "Write a konspekt of each PART of this talk: its main points in the speaker's order as 2–6 '- ' bullets (full, clear sentences; nested '  - ' for an important detail; **bold** key terms; names, numbers and quotations exactly as said).",
+          "Short parts get fewer bullets. A part with no speech gets an empty string. Add nothing that is not in the part.",
+          langRule(locale),
+        ].join("\n"),
+        temperature: 0.2,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            parts: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: { i: { type: Type.INTEGER }, notes: { type: Type.STRING } },
+                required: ["i", "notes"],
+              },
+            },
+          },
+          required: ["parts"],
+        },
+        thinkingConfig: { thinkingBudget: 1024 },
+      },
+      { timeoutMs: 90_000 },
+    );
+    const j = JSON.parse(res.text ?? "{}") as { parts?: { i: number; notes: string }[] };
+    notes = Object.fromEntries((j.parts ?? []).map((p) => [p.i, String(p.notes ?? "")]));
+  } catch (err) {
+    if (err instanceof AppError && (err.code === "AI_QUOTA" || err.code === "RATE_LIMITED"))
+      throw err;
+    // Another failure: the parts stay without a konspekt rather than blocking the transcript.
+  }
+  const added = blocks.map((b) => ({ from: b.from, to: b.to, notes: (notes[b.i] ?? "").trim() }));
+  const parts = [...((r.parts as TranscriptPart[]) ?? []), ...added].sort(
+    (a, b) => a.from - b.from,
+  );
+  await save(ctx, r.id, { parts });
+}
+
 /** Drops a heading that repeats the previous one (segments meeting at a section start). */
 function tidy(md: string) {
   const out: string[] = [];
@@ -412,16 +547,29 @@ function tidy(md: string) {
 async function finish(ctx: AppContext, r: typeof transcripts.$inferSelect, locale: string) {
   const segs = r.segments as Segment[];
   // A sentence cut at a segment edge continues in the next one: glue it back.
-  const joined = segs
-    .map((s) => s.text.trim())
-    .filter(Boolean)
-    .reduce((acc, t) => {
-      if (!acc) return t;
-      const open = !/[.!?…»"”:)\]]$/.test(acc);
-      const cont = /^[a-zа-яёʼ‘'(]/.test(t) || (/^[a-z]/i.test(t) && open && !/^#/.test(t));
-      return open && cont ? `${acc} ${t}` : `${acc}\n\n${t}`;
-    }, "");
+  const joined = glue(segs.map((s) => s.text));
   let text = tidy(joined);
+  const parts = (r.parts as TranscriptPart[]) ?? [];
+  if (r.mode === "transcript" && r.intervalSeconds && parts.length) {
+    // Each interval: its konspekt first, then what was said in it.
+    text = tidy(
+      intervalsOf(r.durationSeconds, r.intervalSeconds)
+        .map((iv) => {
+          const said = glue(
+            segs.filter((x) => x.from >= iv.from && x.from < iv.to).map((x) => x.text),
+          );
+          const notes = parts.find((p) => p.from === iv.from)?.notes.trim();
+          return [
+            `### ${clock(iv.from)}–${clock(iv.to)}`,
+            notes ? `**${konspektWord(locale)}:**\n\n${notes}` : "",
+            said,
+          ]
+            .filter(Boolean)
+            .join("\n\n");
+        })
+        .join("\n\n"),
+    );
+  }
   if (r.mode === "notes" && joined) {
     // Merge the per-segment notes into one konspekt (text only: cheap and fast).
     const brief = r.brief as Brief | null;
@@ -467,11 +615,27 @@ async function finish(ctx: AppContext, r: typeof transcripts.$inferSelect, local
   await save(ctx, r.id, { text, status: "done", error: null });
 }
 
+/** What the next step of a transcript is. */
+function nextStep(r: typeof transcripts.$inferSelect) {
+  if (!r.brief) return "study" as const;
+  const written = (r.segments as Segment[]).at(-1)?.to ?? 0;
+  const finished = written >= r.durationSeconds - 1;
+  const todo = pendingParts(r).length;
+  // Konspekts go together: one-minute parts five at a time, others each as it ends.
+  const batch = r.intervalSeconds === 60 ? 5 : 1;
+  if (todo && (todo >= batch || finished)) return "parts" as const;
+  return finished ? ("finish" as const) : ("segment" as const);
+}
+
 /** One unit of work (study, one segment or the finish). Returns the new state. */
 export async function stepTranscript(ctx: AppContext, id: string, locale: string) {
   const r = await load(ctx, id);
   if (r.status === "done") return info(r);
-  await gate(ctx, "listen");
+  // Only steps that send the recording count against the minutes a day; the
+  // konspekts and the finish read text that was already paid for.
+  const next = nextStep(r);
+  if (next === "study" || next === "segment") await gate(ctx, "listen");
+  else if (!isAiConfigured()) throw new AppError("AI_UNAVAILABLE", "not_configured");
   try {
     if (!r.brief) {
       try {
@@ -488,13 +652,14 @@ export async function stepTranscript(ctx: AppContext, id: string, locale: string
     } else {
       const segs = r.segments as Segment[];
       const from = segs.at(-1)?.to ?? 0;
-      if (from >= r.durationSeconds - 1) await finish(ctx, r, locale);
+      if (next === "parts") await writeParts(ctx, r, pendingParts(r).slice(0, 8), locale);
+      else if (next === "finish") await finish(ctx, r, locale);
       else
         await writeSegment(
           ctx,
           r,
           from,
-          Math.min(from + SEGMENT[r.mode as "transcript" | "notes"], r.durationSeconds),
+          Math.min(from + segmentLength(r.mode, r.intervalSeconds), r.durationSeconds),
           locale,
         );
     }
@@ -506,7 +671,7 @@ export async function stepTranscript(ctx: AppContext, id: string, locale: string
     }
     throw err;
   }
-  const next = await load(ctx, id);
-  if (next.error) await save(ctx, id, { error: null });
-  return info({ ...next, error: null });
+  const after = await load(ctx, id);
+  if (after.error) await save(ctx, id, { error: null });
+  return info({ ...after, error: null });
 }

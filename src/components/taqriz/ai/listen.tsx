@@ -414,6 +414,24 @@ function FullTranscript({
   const mode = "transcript" as const;
   const deep = true;
   const [list, setList] = useState<TranscriptInfo[] | null>(null);
+  // A konspekt for every 1, 5 or 10 minutes of the transcript (remembered per device).
+  const [interval, setInterval_] = useState<60 | 300 | 600>(() => {
+    try {
+      const v = Number(localStorage.getItem("nn:transcript-interval"));
+      return v === 60 || v === 600 ? v : 300;
+    } catch {
+      return 300;
+    }
+  });
+  const pickInterval = (v: 60 | 300 | 600) => {
+    setInterval_(v);
+    try {
+      localStorage.setItem("nn:transcript-interval", String(v));
+    } catch {
+      /* private mode */
+    }
+  };
+  const [open, setOpen] = useState<{ id: string; from: number } | null>(null);
   const [running, setRunning] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const stop = useRef(false);
@@ -486,6 +504,7 @@ function FullTranscript({
       mode,
       deep,
       durationSeconds: secs,
+      interval,
     });
     setWaiting(false);
     if (!r.ok) return errorToast(te, r);
@@ -532,6 +551,27 @@ function FullTranscript({
   return (
     <div className="flex flex-col gap-3 p-3 text-sm">
       <p className="text-muted text-xs">{t("fullHint")}</p>
+      <div className="flex items-center gap-2 text-xs">
+        <span className="text-muted">{t("intervalLabel")}</span>
+        <div className="border-border flex flex-1 gap-1 rounded-lg border p-0.5">
+          {([60, 300, 600] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => pickInterval(v)}
+              aria-pressed={interval === v}
+              className={cn(
+                "flex-1 rounded-md px-2 py-1 font-medium",
+                interval === v
+                  ? "bg-primary-soft text-primary"
+                  : "text-muted hover:text-foreground",
+              )}
+            >
+              {t("intervalMin", { n: v / 60 })}
+            </button>
+          ))}
+        </div>
+      </div>
       <button
         type="button"
         disabled={!!running || waiting}
@@ -603,6 +643,18 @@ function FullTranscript({
                   </div>
                 </>
               )}
+              {x.interval ? (
+                <PartChips
+                  info={x}
+                  busy={busy}
+                  open={open?.id === x.id ? open.from : null}
+                  onOpen={(from) =>
+                    setOpen((cur) =>
+                      cur?.id === x.id && cur.from === from ? null : { id: x.id, from },
+                    )
+                  }
+                />
+              ) : null}
               {x.status === "done" && (
                 <div className="mt-2 flex flex-wrap items-center gap-1">
                   {(["pdf", "docx", "md", "txt"] as const).map((f) => (
@@ -626,6 +678,97 @@ function FullTranscript({
       </ul>
       <p className="text-muted text-[11px]">{t("fullNote")}</p>
     </div>
+  );
+}
+
+/**
+ * One chip per interval: ready (its konspekt opens below on a tap), being
+ * written (spinner), or still ahead.
+ */
+function PartChips({
+  info,
+  busy,
+  open,
+  onOpen,
+}: {
+  info: TranscriptInfo;
+  busy: boolean;
+  open: number | null;
+  onOpen: (from: number) => void;
+}) {
+  const t = useTranslations("taqrizAi");
+  const step = info.interval!;
+  const all: { from: number; to: number }[] = [];
+  for (let a = 0; a < info.durationSeconds; a += step)
+    all.push({ from: a, to: Math.min(a + step, info.durationSeconds) });
+  const ready = new Map(info.parts.map((p) => [p.from, p]));
+  const shown = open != null ? ready.get(open) : null;
+  const next = all.find((iv) => !ready.has(iv.from));
+  return (
+    <div className="mt-2">
+      <p className="text-muted mb-1 text-[11px]">
+        {t("partsReady", { n: ready.size, total: all.length })}
+      </p>
+      <div className="flex flex-wrap gap-1">
+        {all.map((iv) => {
+          const p = ready.get(iv.from);
+          const writing = busy && iv === next;
+          return (
+            <button
+              key={iv.from}
+              type="button"
+              disabled={!p}
+              onClick={() => onOpen(iv.from)}
+              title={`${fmtClock(iv.from)}–${fmtClock(iv.to)}`}
+              className={cn(
+                "inline-flex h-6 min-w-11 items-center justify-center gap-1 rounded-md border px-1.5 text-[11px] tabular-nums",
+                p
+                  ? open === iv.from
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-primary/40 bg-primary-soft text-primary hover:border-primary"
+                  : "border-border text-muted",
+              )}
+            >
+              {writing && <Loader2 className="size-3 animate-spin" />}
+              {fmtClock(iv.from)}
+            </button>
+          );
+        })}
+      </div>
+      {shown && (
+        <div className="bg-surface-2 mt-2 rounded-lg p-2.5 text-xs leading-relaxed">
+          <p className="mb-1 font-semibold">
+            {t("partKonspekt", { from: fmtClock(shown.from), to: fmtClock(shown.to) })}
+          </p>
+          {shown.notes ? <NotesView md={shown.notes} /> : <p>{t("partEmpty")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A part's konspekt: "- " bullets (nested by indent) with **bold** terms. */
+function NotesView({ md }: { md: string }) {
+  const bold = (line: string) =>
+    line
+      .split(/(\*\*[^*]+\*\*)/g)
+      .map((x, i) => (/^\*\*[^*]+\*\*$/.test(x) ? <strong key={i}>{x.slice(2, -2)}</strong> : x));
+  return (
+    <ul className="flex flex-col gap-1">
+      {md
+        .split("\n")
+        .filter((l) => l.trim())
+        .map((l, i) => {
+          const deep = /^\s{2,}/.test(l);
+          const text = l.trim().replace(/^[-*•]\s+/, "");
+          return (
+            <li key={i} className={cn("flex gap-1.5", deep && "text-muted pl-4")}>
+              <span aria-hidden>{deep ? "◦" : "•"}</span>
+              <span>{bold(text)}</span>
+            </li>
+          );
+        })}
+    </ul>
   );
 }
 

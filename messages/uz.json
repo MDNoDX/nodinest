@@ -1814,7 +1814,7 @@
     "fullProgress": "Yozildi: {done} / {total}",
     "fullResume": "Davom ettiriş",
     "fullReady": "Töliq matn tayyor — yuklab olişingiz mumkin",
-    "fullNote": "Sahifa oçiq turganda işlaydi; yopilsa, keyin «Davom ettiriş» bilan qolgan joyidan davom etadi. Har 1,5 daqiqa nutq — bitta AI sörovi (konspektda 5 daqiqa).",
+    "fullNote": "Sahifa oçiq turganda işlaydi; yopilsa, keyin «Davom ettiriş» bilan qolgan joyidan davom etadi. Har 1–1,5 daqiqa nutq — bitta AI sörovi; tanlangan har bir qism tugaşi bilan uning konspekti ham yoziladi.",
     "delete": "Öçiriş",
     "tabWrite": "Yoziş",
     "writeHint": "AI qaydlaringiz, iqtiboslaringiz, videoning töliq matni/konspekti va hozirgaça yozganingiz asosida taqrizingizni sizning ovozingizda yozib beradi. Qöşişdan oldin körasiz.",
@@ -1864,7 +1864,12 @@
     "proofTooLong": "Bob juda uzun — tekşiriladigan qismni belgilang (4000 belgigaça).",
     "applyFixes": "Tuzatişlarni qöllaş",
     "proofChanges": "{n} ta söz tuzatildi (yaşil)",
-    "proofClean": "Xato topilmadi 👍"
+    "proofClean": "Xato topilmadi 👍",
+    "intervalLabel": "Konspekt har:",
+    "intervalMin": "{n} daqiqa",
+    "partsReady": "Qismlar konspekti: {n} / {total}",
+    "partKonspekt": "{from}–{to} konspekti",
+    "partEmpty": "Bu qismda nutq yöq."
   },
   "review": {
     "title": "Takrorlaş",
