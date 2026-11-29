@@ -121,6 +121,9 @@ export async function liveSession(
     inputAudioTranscription: {},
     outputAudioTranscription: {},
     tools: [{ functionDeclarations: toolsForGemini(["show_card"]) }],
+    // A long talk keeps going: the oldest turns are summarised away instead of
+    // the session ending at Google's limit.
+    contextWindowCompression: { slidingWindow: {} },
   };
   const ai = new GoogleGenAI({
     apiKey: process.env.GEMINI_API_KEY!,

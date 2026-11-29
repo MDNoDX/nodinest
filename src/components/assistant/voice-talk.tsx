@@ -106,6 +106,38 @@ type LiveSession = {
  */
 const cardKey = (v: Visual) => JSON.stringify(v).slice(0, 200);
 
+/** The card on the live screen: comes in, can be closed, fades out when the talk moves on. */
+function CardFrame({
+  v,
+  leaving,
+  onClose,
+  label,
+}: {
+  v: Visual;
+  leaving: boolean;
+  onClose: () => void;
+  label: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "animate-scale-in relative transition-all duration-300",
+        leaving && "translate-y-2 scale-95 opacity-0",
+      )}
+    >
+      <VisualCard v={v} floating />
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={label}
+        className="absolute top-2 right-2 grid size-8 touch-manipulation place-items-center rounded-full bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 export function VoiceTalk({
   conversationId,
   onTurn,
@@ -132,6 +164,8 @@ export function VoiceTalk({
   const [, setCaption] = useState<{ heard: string; reply: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cards, setCards] = useState<Visual[]>([]);
+  /** The card is fading out (then it is gone). */
+  const [leaving, setLeaving] = useState(false);
   // One voice for everyone: a calm male voice.
   const voice = "male" as const;
 
@@ -176,6 +210,15 @@ export function VoiceTalk({
     cardThisTurn: false,
     /** The card on the screen now (a new one must not repeat it). */
     shown: null as Visual | null,
+    /** Bumped by every new card: a pending fade-out of an older one is dropped. */
+    cardGen: 0,
+    /** Answers since the card came that did not need it (one → it goes). */
+    cardAge: 0,
+    hideTimer: 0,
+    /** Live sessions re-opened in a row after Google closed one. */
+    liveRetries: 0,
+    /** Starts a new live session (set once startLive exists). */
+    restart: null as null | (() => Promise<boolean>),
   });
   useEffect(() => {
     r.current.shown = cards[0] ?? null;
@@ -183,6 +226,48 @@ export function VoiceTalk({
     r.current.muted = muted;
     r.current.voice = voice;
   });
+
+  /** A new card takes the screen (the old one goes at once). */
+  const showCard = useCallback((card: Visual) => {
+    const x = r.current;
+    x.cardGen++;
+    x.cardAge = 0;
+    window.clearTimeout(x.hideTimer);
+    setLeaving(false);
+    setCards([card]);
+  }, []);
+
+  /** The card fades out (after `delay` ms: the answer's voice ends first). */
+  const hideCard = useCallback((delay = 0) => {
+    const x = r.current;
+    const gen = x.cardGen;
+    window.clearTimeout(x.hideTimer);
+    x.hideTimer = window.setTimeout(() => {
+      if (x.cardGen !== gen || x.closed) return;
+      setLeaving(true);
+      x.hideTimer = window.setTimeout(() => {
+        if (x.cardGen !== gen) return;
+        setCards([]);
+        setLeaving(false);
+      }, 350);
+    }, delay);
+  }, []);
+
+  /**
+   * After an answer: one that needed no card (and made none) means the talk
+   * moved on, so the card on the screen leaves once the voice has finished.
+   */
+  const afterAnswer = useCallback(
+    (hadCard: boolean, needed: boolean) => {
+      const x = r.current;
+      if (hadCard || needed || !x.shown) return;
+      x.cardAge++;
+      if (x.cardAge < 1) return;
+      const left = Math.max(0, (x.nextAt - (x.ctx?.currentTime ?? 0)) * 1000);
+      hideCard(left + 1800);
+    },
+    [hideCard],
+  );
 
   const level = useCallback(() => {
     const s = r.current.state;
@@ -339,8 +424,8 @@ export function VoiceTalk({
           setCaption({ heard, reply });
         } else if (e.t === "conv") x.conv = e.conversationId;
         else if (e.t === "visual") {
-          // Shown while the answer is spoken, newest first.
-          setCards([e.visual]);
+          // Shown while the answer is spoken; a new one replaces the old.
+          showCard(e.visual);
         } else if (e.t === "text") {
           reply += e.piece;
           setCaption({ heard, reply });
@@ -354,7 +439,8 @@ export function VoiceTalk({
           reply = e.reply;
           x.conv = e.conversationId ?? x.conv;
           setCaption({ heard, reply });
-          if (e.visuals.length) setCards([e.visuals[e.visuals.length - 1]]);
+          if (e.visuals.length) showCard(e.visuals[e.visuals.length - 1]);
+          else afterAnswer(false, false);
           finish(e.visuals, e.actions ?? []);
         } else if (e.t === "error") fail(e.code);
       };
@@ -404,7 +490,7 @@ export function VoiceTalk({
       window.clearInterval(x.barge);
       if (!x.closed && turn === x.turn) void x.listen?.();
     },
-    [play, playPcm, watchBarge],
+    [play, playPcm, watchBarge, showCard, afterAnswer],
   );
 
   const listen = useCallback(async () => {
@@ -514,7 +600,9 @@ export function VoiceTalk({
         if (!heard && !reply) return;
         // The voice spoke of the screen (or of a quiz) but drew nothing: the
         // card is made from what was said, so the screen never stays empty.
-        if (!hadCard && wantsCard(heard, reply))
+        const needed = !hadCard && wantsCard(heard, reply);
+        afterAnswer(hadCard, needed);
+        if (needed)
           void fetch("/api/ai/live/card", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -528,7 +616,7 @@ export function VoiceTalk({
           })
             .then((rr) => (rr.ok ? rr.json() : null))
             .then((d: { card?: Visual | null } | null) => {
-              if (d?.card && !x.closed) setCards([d.card]);
+              if (d?.card && !x.closed) showCard(d.card);
             })
             .catch(() => {});
         void fetch("/api/ai/live/turn", {
@@ -591,6 +679,7 @@ export function VoiceTalk({
               setCaption({ heard: x.heard, reply: x.reply });
             }
             if (sc?.turnComplete) {
+              x.liveRetries = 0;
               saveTurn();
               void x.decoding.then(() => {
                 const left = (x.nextAt - (x.ctx?.currentTime ?? 0)) * 1000;
@@ -623,7 +712,7 @@ export function VoiceTalk({
                   .then((rr) => (rr.ok ? rr.json() : null))
                   .then((d: { card?: Visual } | null) => {
                     const card = d?.card;
-                    if (card) setCards([card]);
+                    if (card) showCard(card);
                   })
                   .catch(() => {});
             }
@@ -637,9 +726,17 @@ export function VoiceTalk({
             if (x.closed || !was) return;
             saveTurn();
             if (x.switching) return;
-            // Closed by Google (time limit, network): the classic way carries on.
             stopAudio();
-            void x.listen?.();
+            // Closed by Google (time limit, network): a new live session goes
+            // on with the same conversation; after a few failures in a row the
+            // classic way carries on.
+            if (x.liveRetries < 3 && x.restart) {
+              x.liveRetries++;
+              setState("thinking");
+              void x.restart().then((ok) => {
+                if (!ok && !x.closed) void x.listen?.();
+              });
+            } else void x.listen?.();
           },
         },
       })) as unknown as LiveSession;
@@ -678,7 +775,11 @@ export function VoiceTalk({
       x.live2 = null;
       return false;
     }
-  }, [playPcm, stopAudio]);
+  }, [playPcm, stopAudio, showCard, afterAnswer]);
+
+  useEffect(() => {
+    r.current.restart = startLive;
+  }, [startLive]);
 
   // Start: the microphone, then Gemini Live (or the classic way).
   useEffect(() => {
@@ -795,18 +896,25 @@ export function VoiceTalk({
       {cards[0] && (
         // One card at a time: a new one takes the old one's place.
         <div className="dark absolute top-20 right-4 z-10 hidden w-96 max-w-[40vw] lg:block">
-          <div key={cardKey(cards[0])} className="animate-scale-in">
-            <VisualCard v={cards[0]} floating />
-          </div>
+          <CardFrame
+            key={cardKey(cards[0])}
+            v={cards[0]}
+            leaving={leaving}
+            onClose={() => hideCard()}
+            label={t("cardClose")}
+          />
         </div>
       )}
       <div className="flex w-full max-w-xl flex-col items-center gap-3 px-6 pb-[max(2rem,env(safe-area-inset-bottom))] text-center">
         {cards[0] && (
-          <div
-            key={cardKey(cards[0])}
-            className="animate-scale-in max-h-[45vh] w-full overflow-y-auto text-left lg:hidden"
-          >
-            <VisualCard v={cards[0]} floating />
+          <div className="max-h-[45vh] w-full overflow-y-auto text-left lg:hidden">
+            <CardFrame
+              key={cardKey(cards[0])}
+              v={cards[0]}
+              leaving={leaving}
+              onClose={() => hideCard()}
+              label={t("cardClose")}
+            />
           </div>
         )}
         {actionCards && (

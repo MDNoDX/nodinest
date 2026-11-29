@@ -987,7 +987,8 @@
     "selectAll": "Hammasini tanlaş",
     "selectNone": "Tanlovni olib taşlaş",
     "micOn": "Mikrofonni yoqiş",
-    "micOff": "Mikrofonni öçiriş"
+    "micOff": "Mikrofonni öçiriş",
+    "cardClose": "Kartoçkani yopiş"
   },
   "stats": {
     "title": "Körsatkiçlar",

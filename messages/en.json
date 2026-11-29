@@ -987,7 +987,8 @@
     "selectAll": "Select all",
     "selectNone": "Clear selection",
     "micOn": "Turn the microphone on",
-    "micOff": "Turn the microphone off"
+    "micOff": "Turn the microphone off",
+    "cardClose": "Close the card"
   },
   "stats": {
     "title": "Metrics",
