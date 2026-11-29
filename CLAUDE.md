@@ -206,14 +206,14 @@ offline says "no internet" (`errors.OFFLINE` in use-action). The book editor
   Raw Better Auth endpoints for these are off in production (`disabledPaths`).
 - Public legal pages /privacy and /terms (`src/content/legal.ts`, uz + en): keep them true when
   adding services, cookies or data. Settings → delete account (`server/account.ts`: DB cascade +
-  Blob files; never the superadmin). No page analytics since the move to Netlify (`components/pwa/analytics.tsx` is a no-op).
+  Blob files; never the superadmin). Page counts: Vercel Web Analytics, cookieless, ids stripped (`components/pwa/analytics.tsx`).
 - Telegram (`server/monitor/*`, `server/bot/*`, bot @nodinest_bot, env TELEGRAM_BOT_TOKEN +
   TELEGRAM_ADMIN_CHAT_ID): webhook `/api/telegram/webhook` (secret header derived from the token);
   setup with `scripts/telegram-setup.ts`. The admin channel gets suggestions (reply to answer → bot +
   Takliflar), new users, every server error with stack (instrumentation.ts → report.ts, deduped),
   AI-paused notices, Premium payments (✅/❌ buttons, channel admins only) and the daily summary
-  (Netlify scheduled function `netlify/functions/cron-daily.mts` → `/api/cron/daily`, CRON_SECRET). Commands in the channel: /stat /hammaga /arxiv /test.
-- Telegram file store is READ-ONLY by default since the Netlify move (functions in us-east-2 read a part
+  (Vercel cron → `/api/cron/daily`, CRON_SECRET). Commands in the channel: /stat /hammaga /arxiv /test.
+- Telegram file store is READ-ONLY by default (since the Netlify months, when a function read a part
   from Telegram in > 60 s); the 14 old files were copied back to Blobs (rows bucket "blob", tg_parts kept as
   an extra copy). `TG_MOVE_BIG_FILES=1` turns moving on again. Originally: big files (> 2 MB) move from the blob store to Telegram (`server/tg-storage.ts`): AES-256-GCM parts
   ≤ 19 MB in the storage channel (TG_FILES_KEY — losing it loses the files), Range reads, deleted
@@ -308,7 +308,7 @@ offline says "no internet" (`errors.OFFLINE` in use-action). The book editor
   its followers; a kind with no words lists its newest). Media has no search box of its own.
 - Web Push (`server/push.ts`, table `push_subscriptions`, 0050, sw.js "push"): every `notify()` also goes
   to the browsers the person allowed (Settings → Notifications). Needs VAPID_PUBLIC_KEY and
-  VAPID_PRIVATE_KEY in Netlify (VAPID_SUBJECT optional); the page asks GET /api/push for the key.
+  VAPID_PRIVATE_KEY in Vercel (VAPID_SUBJECT optional); the page asks GET /api/push for the key.
 - Audiobook parts report real progress (`job_progress`, `segmentProgress`, GET
   `/api/audiobook/[id]/progress?idx=`); the ring uses it, the time estimate only fills between steps.
 - `rebuildYearBook()` (day page → "Kitobni yangilash") writes every day of the year again in the
@@ -317,7 +317,7 @@ offline says "no internet" (`errors.OFFLINE` in use-action). The book editor
   in the morning (`user.notify.morningAt`, 07:00), each timed plan with its alarm on at its time (15 min
   window), what is left in the evening (`eveningAt`, 21:30; "off" stops one; Settings → Notifications,
   `lib/notify-prefs.ts` `readPlanTimes`). Each once a day (rate_limits keys). Triggered every minute by
-  cron-job.org (GitHub's schedule runs only every few hours) and once by the daily cron.
+  Vercel cron every minute and once by the daily cron.
 - The minute cron must not wake Neon (free compute is 100 CU-hours a month): `/api/cron/reminders`
   reads the cached moments (`server/remind-schedule.ts`, `unstable_cache`, 6 h, tag `remind-plans`,
   `remindPlansChanged()` after plan / time / bot / timezone changes) and `dueNow` (lib/remind-due.ts);
@@ -377,7 +377,7 @@ offline says "no internet" (`errors.OFFLINE` in use-action). The book editor
   quick row is the person's own (`lib/quick-reactions.ts`, "nn:quick-reactions", per device): the
   arrow opens every emoji, "Change" picks a place and the next emoji goes there. Stickers
   (`gif.sticker`) have no bubble.
-- Never use the browser's `confirm()` / `alert()` ("…netlify.app says"): call `ask({ message, remove })`
+- Never use the browser's `confirm()` / `alert()` ("…roznoma.app says"): call `ask({ message, remove })`
   / `tell(message)` from `components/ui/ask.tsx` (one centred window, `AskHost` in the root layout),
   or `ConfirmButton` for a button. Radix menus / popovers animate with `data-[state=open]:animate-*`
   only: a plain `animate-scale-in` keeps a closed one on screen.
@@ -445,6 +445,20 @@ messages/uz.json` (ICU-aware; `lib/uz-latin.ts`, foreign words kept). A test fai
   the year's book as `audio` nodes; text is an optional step per recording. Books with sound export
   to EPUB 3 or the web book: PDF readers do not play audio, so a PDF only names the recording.
 
+- Background jobs (`server/jobs.ts`, `job_progress.state/label/result`, 0056): study cards
+  (`startCardsJobAction`, GET `/api/jobs/cards`) and audiobook preparation (`startAudiobookAction`,
+  GET `/api/jobs/audiobook?id=`) run in `after()`; pages poll, show `ui/job-bar.tsx` (percent that creeps
+  between steps, Cancel, "you can leave"); a cancel stops at the next step (`JobCancelled`); a job silent
+  for 6 min reads as failed. Questions: most likely exam questions first, no catalogue / link trivia; a
+  widely known work without notes gets questions on its well-known content (source "general knowledge").
+- Full transcripts can carry a konspekt per 1 / 5 / 10 minutes (`transcripts.interval_seconds`, `parts`,
+  0057): segments of 60 / 75 s meet every edge, finished parts get their konspekt (one-minute parts five at
+  a time, text only, not counted as listening minutes); the final text puts each part's konspekt first.
+- Covers from any link (`server/cover-link.ts` `findCover`): the picture, page candidates, Google Books
+  ids, ISBNs → Open Library, Pinterest oEmbed, then a title search (what was searched / the form's title /
+  page title / slug) over Open Library + Google Books (title must match) and Bing images; the sharp
+  book-shaped picture wins; kept as our own WebP. Write-up links → media: `server/link-media.ts`.
+
 ## Installed apps (`apps/`, see apps/README.md)
 
 `apps/mobile` (Capacitor: iOS + Android), `apps/windows` (Electron), `apps/mac` (Swift). All open the
@@ -471,29 +485,28 @@ Postgres.app at 127.0.0.1:5432 (user `mdnodx`): DBs `nodinest`, `nodinest_test`,
 `GEMINI_API_KEY` from `~/Library/Application Support/Nodogram/gemini.key` without writing it
 to the repo. Gemini free quotas are per model: `GEMINI_FALLBACK_MODELS` lists free fallbacks.
 
-Production runs on **Netlify Free** (site `nodinest`, https://nodinest.netlify.app, team mdnodx; moved
-from Vercel on 2026-11-21 when the Hobby account was paused for CPU). `netlify.toml`: the production
-build runs `npm run db:migrate` first (a failed migration stops the deploy), `ignore` skips builds when
-nothing the site uses changed (a deploy costs 15 of the 300 monthly credits: check locally with
-`npm run build` first). Deploy ONLY through Netlify's own git build (push to main, or
-`netlify api createSiteBuild`): a `netlify deploy` of a build made on this Mac ships macOS `sharp`
-(every page 500s on Linux) and, with publish = .next, would expose .next files. Limits: 60 s per function
-(maxDuration above 60 does nothing), ≤ 6 MB per request (uploads go in 3 MB parts), ≤ 20 MB streamed
-response, functions in us-east-2 (Free cannot pick a region). The database moved to sit next to them on
-2026-11-22: Neon us-east-1 project `nodinest-db` (`DATABASE_URL[_UNPOOLED]`, preferred by src/db/index.ts
-and the scripts); the Frankfurt `nodinest-db-eu` (`EU_DATABASE_URL`) is a cold copy of that moment, only a
-fallback. Dumps of both from the move: ~/Library/Application Support/Roznoma/db-dumps.
+Production runs on **Vercel Pro** (team `mdnodx`, project `nodinest`, region fra1) at **https://roznoma.app**
+(www → 308 to it; nodinest.vercel.app still answers). It moved back from Netlify Free (2026-11-21…29, now
+over its usage, 503) on 2026-11-29; the Netlify months were merged into the live database (newer
+`updated_at` wins, re-adds kept once). A push to `main` deploys; `vercel.json` runs `npm run db:migrate` in
+the production build (a failed migration stops the deploy) and holds the crons: `/api/cron/reminders`
+every minute (cron-job.org is no longer needed), `/api/cron/daily` at 04:00 UTC. maxDuration up to 300
+works. The CLI for this account: `vercel --global-config ~/.config/vercel-mdnodx` (the default CLI login
+is someone else's — never use it here). Database: Neon Frankfurt (`EU_DATABASE_URL[_UNPOOLED]`, preferred by
+src/db/index.ts and the scripts); the us-east `DATABASE_URL` is the stale Netlify-era copy. Dumps:
+~/Library/Application Support/Roznoma/db-dumps/2026-11-29/ (and the Netlify blobs next to them).
 Neon is on Postgres 18: use `/opt/homebrew/opt/libpq/bin` (pg_dump 18) for dumps.
 
-Env: `netlify env:list` / `netlify env:set` (never print values). Vercel's "sensitive" values could not
-be read back, so BETTER_AUTH_SECRET, CRON_SECRET and the VAPID pair were made new on the move.
+Env: `vercel env ls` / `vercel env add` with the config above (never print values); `.env.netlify` is
+the local master copy of the values (gitignored).
 Offline/PWA: `public/sw.js` (registered in production only by `components/pwa/pwa.tsx`):
 cache-first static, SWR images, network-first pages with cached fallback + `/offline`; caches and
 `nn:*` localStorage are wiped on sign-out. Bump `VERSION` in sw.js when its rules change.
 Icons: `node scripts/make-icons.mjs`. To test the SW locally use the `nodinest-prod` launch config
 (after `next build`) — it only runs public pages, since prod cookies need HTTPS.
-Files: Netlify Blobs store `files` (`server/blob-store.ts`: a manifest + 3 MB parts per file, range
-reads from the parts; outside Netlify a `.blobs/` folder), uploads in parts via `/api/blob/upload`
+Files: Vercel Blob, private store (`server/blob-store.ts`, keys under `files/`: a manifest + 3 MB parts per
+file, range reads from the parts). Development and tests use a `.blobs/` folder (`NN_REMOTE_BLOBS=1` to try
+the live store from this Mac). Uploads in parts via `/api/blob/upload`
 (signed ticket), served via `/api/files/[id]`. `files.bucket` = "blob" | "telegram" (0055).
 PDF text: `unpdf` → `book_pages` (FTS) in `server/booktext.ts`.
 
