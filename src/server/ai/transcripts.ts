@@ -347,10 +347,11 @@ async function writeSegment(
             loose
               ? "Write it as a clean, readable text: keep the content and order of every sentence; you may lightly smooth the wording where speech is messy."
               : "Keep the speaker's words, word order and style. Correct only spelling, punctuation, capitalization and sentence boundaries by the language's grammar; drop filler sounds (uh, um, eee), stutters, false starts and accidental repetitions.",
-            "Quran verses, hadith and other quotations: put them in «…» as spoken (Arabic in transliteration), followed by the speaker's translation if given.",
+            "Arabic speech (Quran verses, hadith, duas, Arabic phrases): write the Arabic in Arabic script exactly as recited, in «…», then the speaker's own translation if they give one. Other quotations in «…» as spoken.",
+            "Listen closely to quiet, distant or murmured speech too (questions from the audience, asides): write them as well; an audience question goes in its own paragraph starting with «— ».",
             several
-              ? "One paragraph per thought, blank line between paragraphs. When the speaker changes (and it is clear who), start the paragraph with **Name:**. No timestamps, no comments."
-              : "One paragraph per thought, blank line between paragraphs. No speaker labels, no timestamps, no comments.",
+              ? "Paragraphs follow the meaning: a paragraph holds the 3–6 sentences of one point (a question and its answer stay together); start a new paragraph only when the point or topic changes. NEVER put each sentence on its own line or leave a blank line after every sentence. Blank line between paragraphs. When the speaker changes (and it is clear who), start the paragraph with **Name:**. No timestamps, no comments."
+              : "Paragraphs follow the meaning: a paragraph holds the 3–6 sentences of one point (a question and its answer stay together); start a new paragraph only when the point or topic changes. NEVER put each sentence on its own line or leave a blank line after every sentence. Blank line between paragraphs. No speaker labels, no timestamps, no comments.",
           ].join("\n")
         : [
             ...rules,

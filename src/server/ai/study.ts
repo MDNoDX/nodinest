@@ -265,7 +265,8 @@ export async function transcribeSegment(ctx: AppContext, raw: unknown) {
   const common = [
     `You listen to ${range} of the work below and write it down for the user's study notes.`,
     "Understand the speech deeply before writing: use the topic, the work's facts, the previous text and the speaker's own vocabulary to resolve words that are hard to hear. Names, terms and quotations must be spelled correctly.",
-    "Arabic, Persian or other foreign quotations: write them in the conventional Uzbek Latin transliteration (or the original language's usual Latin form for English output) as they are pronounced.",
+    "Arabic speech (Quran verses, hadith, duas, Arabic phrases): write the Arabic in Arabic script exactly as recited, in «…», then the speaker's own translation if they give one. Other quotations in «…» as spoken. Persian or other foreign phrases: in the conventional Latin form, as pronounced.",
+    "Listen closely to quiet, distant or murmured speech too (questions from the audience, asides): write them as well; an audience question goes in its own paragraph starting with «— ».",
     "Never invent words, facts or quotes. If a word stays truly unclear after thinking, write your best reading followed by [?]. If there is no speech, output nothing.",
     "Do not repeat text that is already in PREVIOUS; continue from where it ends. A sentence cut off at the clip start or end may be completed only if it is clearly audible.",
   ];
@@ -275,7 +276,7 @@ export async function transcribeSegment(ctx: AppContext, raw: unknown) {
           ...common,
           "Write a faithful transcript in the language that is spoken — NEVER translate and never summarize; every sentence said must be there (Uzbek: the new Latin alphabet of the 2026 law — ö, ğ, ş, ç, ʼ). On-screen text may only help to spell names; do not read it out.",
           "Keep the speaker's words, word order and style. Fix only spelling, punctuation, capitalization and sentence boundaries according to the language's grammar; drop filler sounds (eee, hmm), stutters and false starts.",
-          "One paragraph per thought, separated by a blank line. Output only the transcript text: no timestamps, no headings, no comments.",
+          "Paragraphs follow the meaning: a paragraph holds the 3–6 sentences of one point (a question and its answer stay together); start a new paragraph only when the point or topic changes. NEVER put each sentence on its own line or leave a blank line after every sentence. Blank line between paragraphs. Output only the transcript text: no timestamps, no headings, no comments.",
         ].join("\n")
       : [
           ...common,

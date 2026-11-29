@@ -99,3 +99,25 @@ describe("taqriz documents", () => {
     expect(nodes[2].content).toHaveLength(2);
   });
 });
+
+describe("markdownToNodes reads like prose", () => {
+  const texts = (md: string) =>
+    markdownToNodes(md).map((n) => (n.content ?? []).map((c) => c.text ?? "").join(""));
+
+  it("joins lines that have no blank line between them", () => {
+    expect(texts("Birinchi qator\nikkinchi qator.\n\nYangi abzats.")).toEqual([
+      "Birinchi qator ikkinchi qator.",
+      "Yangi abzats.",
+    ]);
+  });
+
+  it("gathers a sentence-per-line column into paragraphs", () => {
+    const md = Array.from({ length: 7 }, (_, i) => `Gap ${i + 1}.`).join("\n\n");
+    expect(texts(md)).toEqual(["Gap 1. Gap 2. Gap 3. Gap 4. Gap 5.", "Gap 6. Gap 7."]);
+  });
+
+  it("keeps headings, lists and audience questions apart", () => {
+    const out = markdownToNodes("## Bob\n\nBir.\n\nIkki.\n\nUch.\n\n— Savol: qachon?\n\n- band");
+    expect(out.map((n) => n.type)).toEqual(["heading", "paragraph", "paragraph", "bulletList"]);
+  });
+});

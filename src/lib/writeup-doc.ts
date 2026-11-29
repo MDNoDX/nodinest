@@ -280,11 +280,18 @@ export function markdownToNodes(md: string): DocNode[] {
   };
   const nodes: DocNode[] = [];
   let list: DocNode | null = null;
+  // Lines without a blank line between them are one paragraph (Markdown's soft wrap).
+  let para: string[] = [];
+  const flush = () => {
+    if (para.length) nodes.push({ type: "paragraph", content: inlineMd(para.join(" ")) });
+    para = [];
+  };
   for (const raw of md.replace(/\r/g, "").split("\n")) {
     const line = raw.trimEnd();
     const h = /^(#{1,3})\s+(.+)$/.exec(line);
     const ul = /^\s*[-*•]\s+(.+)$/.exec(line);
     const ol = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+    if (ul || ol || h || line.startsWith("> ") || !line.trim()) flush();
     if (ul || ol) {
       const type = ul ? "bulletList" : "orderedList";
       if (!list || list.type !== type) nodes.push((list = { type, content: [] }));
@@ -307,9 +314,57 @@ export function markdownToNodes(md: string): DocNode[] {
         type: "blockquote",
         content: [{ type: "paragraph", content: inlineMd(line.slice(2)) }],
       });
-    else nodes.push({ type: "paragraph", content: inlineMd(line) });
+    else para.push(line.trim());
   }
-  return nodes;
+  flush();
+  return regroup(nodes);
+}
+
+/** One sentence (a short line that ends a sentence), plain text only. */
+const loneSentence = (n: DocNode) => {
+  if (n.type !== "paragraph" || !n.content?.length) return false;
+  const text = n.content.map((c) => c.text ?? "").join("");
+  if (text.length > 220 || text.startsWith("— ") || /^\*\*|^\[/.test(text)) return false;
+  return (text.match(/[.!?…](\s|$)/g) ?? []).length <= 1;
+};
+
+/**
+ * Writers (people or AI) who put every sentence on its own line: runs of
+ * one-sentence paragraphs join into paragraphs of up to 5 sentences / ~700
+ * characters, so the text reads like prose instead of a column of lines.
+ */
+function regroup(nodes: DocNode[]): DocNode[] {
+  const out: DocNode[] = [];
+  let run: DocNode[] = [];
+  const flush = () => {
+    if (run.length < 3) out.push(...run);
+    else
+      for (let i = 0; i < run.length;) {
+        const group: DocNode[] = [];
+        let len = 0;
+        while (i < run.length && group.length < 5 && len < 700) {
+          const n = run[i++];
+          len += (n.content ?? []).map((c) => c.text ?? "").join("").length;
+          group.push(n);
+        }
+        out.push({
+          type: "paragraph",
+          content: group.flatMap((n, k) =>
+            k ? [{ type: "text", text: " " }, ...(n.content ?? [])] : (n.content ?? []),
+          ),
+        });
+      }
+    run = [];
+  };
+  for (const n of nodes) {
+    if (loneSentence(n)) run.push(n);
+    else {
+      flush();
+      out.push(n);
+    }
+  }
+  flush();
+  return out;
 }
 
 /**
