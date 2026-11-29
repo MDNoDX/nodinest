@@ -34,6 +34,7 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { importUrlAction, lookupBooksAction, saveResourceAction } from "@/app/actions/catalog";
+import { coverFromLinkAction } from "@/app/actions/covers";
 import { setItemVisibilityAction } from "@/app/actions/social";
 import { mapPerson, mapPublisher } from "@/components/people/mappers";
 import { Button } from "@/components/ui/button";
@@ -652,17 +653,13 @@ export function ResourceForm({
             <label className="text-muted mt-1 flex items-center gap-1.5 text-xs font-medium">
               <Link2 className="size-3.5" /> {t("resource.coverUrl")}
             </label>
-            <Input
-              type="url"
+            <CoverLinkInput
               value={v.coverUrl}
-              onChange={(e) => {
-                const url = e.target.value;
-                setV((s) => ({ ...s, coverUrl: url, coverFileId: url ? null : s.coverFileId }));
-              }}
-              placeholder="https://…"
-              aria-label={t("resource.coverUrl")}
-              aria-invalid={!!err("coverUrl") || undefined}
-              className="h-9 text-xs"
+              invalid={!!err("coverUrl")}
+              onChange={(url) =>
+                setV((s) => ({ ...s, coverUrl: url, coverFileId: url ? null : s.coverFileId }))
+              }
+              onFound={(id) => setV((s) => ({ ...s, coverFileId: id, coverUrl: "" }))}
             />
           </div>
         </div>
@@ -1324,5 +1321,69 @@ export function ResourceForm({
         </DialogContent>
       </Dialog>
     </form>
+  );
+}
+
+/**
+ * The cover's link: any link works (the picture itself, a shop page, an
+ * image-search result, a video). On paste, Enter or leaving the field the
+ * server finds the picture and keeps our own copy, which becomes the cover.
+ */
+function CoverLinkInput({
+  value,
+  invalid,
+  onChange,
+  onFound,
+}: {
+  value: string;
+  invalid: boolean;
+  onChange: (url: string) => void;
+  onFound: (fileId: string) => void;
+}) {
+  const t = useTranslations();
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState("");
+  const find = async (raw: string) => {
+    const url = raw.trim();
+    if (busy || !/^https?:\/\/\S{4,}/i.test(url) || url === tried) return;
+    setTried(url);
+    setBusy(true);
+    const r = await coverFromLinkAction(url).catch(() => null);
+    setBusy(false);
+    if (r?.ok) {
+      onFound(r.data.fileId);
+      toast.success(t("resource.coverFound"));
+    } else toast.error(t("resource.coverNotFound"));
+  };
+  return (
+    <div className="relative">
+      <Input
+        type="url"
+        inputMode="url"
+        value={value}
+        disabled={busy}
+        onChange={(e) => onChange(e.target.value)}
+        onPaste={(e) => {
+          const text = e.clipboardData.getData("text");
+          if (text) setTimeout(() => void find(text), 0);
+        }}
+        onBlur={(e) => void find(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void find((e.target as HTMLInputElement).value);
+          }
+        }}
+        placeholder={t("resource.coverUrlHint")}
+        aria-label={t("resource.coverUrl")}
+        aria-invalid={invalid || undefined}
+        className="h-9 pr-8 text-xs"
+      />
+      {busy && (
+        <span className="text-muted absolute inset-y-0 right-2 flex items-center gap-1 text-[11px]">
+          <Loader2 className="size-3.5 animate-spin" />
+        </span>
+      )}
+    </div>
   );
 }

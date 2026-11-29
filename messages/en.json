@@ -539,7 +539,10 @@
     "identifiersHint": "A unique number such as an ISBN or a YouTube ID. It prevents duplicates and helps find the cover and length.",
     "publicHint": "Shown on your profile.",
     "privateHint": "Only you can see it.",
-    "readingReady": "text ready"
+    "readingReady": "text ready",
+    "coverFound": "Cover found",
+    "coverNotFound": "No picture found at this link. Try another link or a file.",
+    "coverUrlHint": "Any link: a picture, a shop page, Google Images…"
   },
   "record": {
     "status": "Status",
