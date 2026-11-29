@@ -13,13 +13,13 @@ changes you confirm.
 |         |                                                                                        |
 | ------- | -------------------------------------------------------------------------------------- |
 | Stack   | Next.js 16 (App Router, Turbopack) · React 19 · TypeScript · Tailwind CSS 4 · Radix UI |
-| Data    | PostgreSQL (Supabase free tier in production) · Drizzle ORM · row-level security       |
+| Data    | PostgreSQL (Neon, Frankfurt) · Drizzle ORM · row-level security                        |
 | Auth    | Better Auth · Google OAuth · server-side roles (superadmin / user)                     |
 | AI      | Google Gemini (`@google/genai`), free tier, optional                                   |
-| Files   | Supabase Storage (private bucket, signed URLs), optional                               |
-| Hosting | Vercel (Hobby)                                                                         |
+| Files   | Vercel Blob (private store, parts of 3 MB, served by `/api/files/[id]`)                |
+| Hosting | Vercel Pro (region fra1, crons every minute + daily)                                   |
 
-**Production:** https://nodinest.netlify.app · repo: https://github.com/MDNoDX/nodinest
+**Production:** https://roznoma.app · repo: https://github.com/MDNoDX/nodinest
 
 ## Quick start (local)
 

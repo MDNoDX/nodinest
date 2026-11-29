@@ -89,7 +89,8 @@
 	<true/>
 	<key>WKAppBoundDomains</key>
 	<array>
-		<string>nodinest.netlify.app</string>
+		<string>roznoma.app</string>
+		<string>www.roznoma.app</string>
 	</array>
 </dict>
 </plist>

@@ -1,7 +1,11 @@
-> **2026-11-21: production moved to Netlify Free** (https://nodinest.netlify.app). The Vercel steps
-> below are history. Now: `netlify.toml` (build + migrations, `ignore` to save credits), files in
-> Netlify Blobs (`src/server/blob-store.ts`), the daily job in `netlify/functions/cron-daily.mts`,
-> env with `netlify env:list|set`, app downloads from the GitHub release `apps`. See CLAUDE.md.
+> **2026-11-29: production is on Vercel Pro** (team `mdnodx`, project `nodinest`, region fra1) at
+> **https://roznoma.app** (www → 308 to it; nodinest.vercel.app still answers). A push to `main` deploys;
+> `vercel.json` runs `npm run db:migrate` in the production build (a failed migration stops the
+> deploy) and holds the crons (`/api/cron/reminders` every minute, `/api/cron/daily` at 04:00 UTC).
+> Database: Neon Frankfurt (`EU_DATABASE_URL`, preferred by `src/db/index.ts`); files: Vercel Blob
+> (`BLOB_READ_WRITE_TOKEN`, `src/server/blob-store.ts`). The Netlify months (2026-11-21…29) were merged
+> back into this database; dumps in `~/Library/Application Support/Roznoma/db-dumps/2026-11-29/`.
+> The older notes below are history.
 
 # Deployment guide ($0)
 

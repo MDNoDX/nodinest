@@ -18,7 +18,7 @@ Boshqa hostingga ko'chishda: bazani tiklang, `.env.netlify` dagi qiymatlarni yan
 ## Fayllar zaxirasi
 
 Har kuni 08:30 (Toshkent) yopiq **MDNoDX/nodinest-backups** repodagi `backup` workflow'i saytda saqlangan
-barcha fayllarni (Netlify Blobs va Telegram ombori) shifrlab (AES-256-GCM) `files/<id>/` ga ko'zgulaydi,
+barcha fayllarni (Vercel Blob va Telegram ombori) shifrlab (AES-256-GCM) `files/<id>/` ga ko'zgulaydi,
 `manifest.json` — id → yo'l, nom, tur, hajm. Fayllar saytning `/api/backup/files` va
 `/api/backup/file?id=&start=` manzillaridan olinadi (`src/server/backup.ts`, faqat CRON_SECRET bilan,
 har javob ≤ 4 MB). Audiokitob ovozlari ko'chirilmaydi (qayta ovozlatsa bo'ladi).

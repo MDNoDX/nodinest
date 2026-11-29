@@ -50,8 +50,8 @@ Yig'ilgan fayllar `dist/` ichiga tushadi.
 
 Bu ishlarni faqat akkaunt egasi bajara oladi.
 
-1. Domen oling va `capacitor.config.ts`, `apps/windows/main.js`, `offline.html` ichidagi
-   `nodinest.netlify.app` manzilini almashtiring. Google Console'ga yangi domenni qo'shing.
+1. Domen: **roznoma.app** (2026-11-29 dan). `capacitor.config.ts`, `apps/windows/main.js`,
+   `apps/mac`, `offline.html` va iOS `WKAppBoundDomains` shu manzilga o'tkazilgan.
 2. **Apple Developer** (yiliga 99 $): imzolash, Push Notifications imkoniyati, App Store Connect.
 3. **Google Play Console** (bir martalik 25 $): imzo kaliti, ma'lumotlar xavfsizligi anketasi.
 4. **Firebase** loyihasi (bepul): masofaviy push uchun. `google-services.json` va APNs kaliti
