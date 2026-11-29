@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { VisualCard, type Visual } from "./visual-card";
 import { VoiceOrb, type OrbState } from "./voice-orb";
+import { wantsCard } from "@/lib/live-card";
 
 /** A card from the talk: confirmed by a button here, or by saying yes / no. */
 export type TurnAction = {
@@ -103,6 +104,8 @@ type LiveSession = {
  * notices when you stop speaking, sends the recording, says the answer
  * sentence by sentence, then listens again. The mic button pauses listening.
  */
+const cardKey = (v: Visual) => JSON.stringify(v).slice(0, 200);
+
 export function VoiceTalk({
   conversationId,
   onTurn,
@@ -129,13 +132,8 @@ export function VoiceTalk({
   const [, setCaption] = useState<{ heard: string; reply: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cards, setCards] = useState<Visual[]>([]);
-  const [voice, setVoice] = useState<"female" | "male">(() => {
-    try {
-      return localStorage.getItem("nn:talk-voice") === "male" ? "male" : "female";
-    } catch {
-      return "female";
-    }
-  });
+  // One voice for everyone: a calm male voice.
+  const voice = "male" as const;
 
   // The parent re-renders on every turn; none of that may restart the audio.
   const cb = useRef({ onTurn, onClose, t, te });
@@ -174,6 +172,8 @@ export function VoiceTalk({
     reply: "",
     /** A new voice: the live session is being replaced, not lost. */
     switching: false,
+    /** A card came during this answer (else one may be made from its words). */
+    cardThisTurn: false,
   });
   useEffect(() => {
     r.current.state = state;
@@ -337,7 +337,7 @@ export function VoiceTalk({
         } else if (e.t === "conv") x.conv = e.conversationId;
         else if (e.t === "visual") {
           // Shown while the answer is spoken, newest first.
-          setCards((c) => (c.some((v) => v.title === e.visual.title) ? c : [e.visual, ...c]));
+          setCards([e.visual]);
         } else if (e.t === "text") {
           reply += e.piece;
           setCaption({ heard, reply });
@@ -351,7 +351,7 @@ export function VoiceTalk({
           reply = e.reply;
           x.conv = e.conversationId ?? x.conv;
           setCaption({ heard, reply });
-          setCards(e.visuals);
+          if (e.visuals.length) setCards([e.visuals[e.visuals.length - 1]]);
           finish(e.visuals, e.actions ?? []);
         } else if (e.t === "error") fail(e.code);
       };
@@ -506,7 +506,22 @@ export function VoiceTalk({
         const reply = x.reply.trim();
         x.heard = "";
         x.reply = "";
+        const hadCard = x.cardThisTurn;
+        x.cardThisTurn = false;
         if (!heard && !reply) return;
+        // The voice spoke of the screen (or of a quiz) but drew nothing: the
+        // card is made from what was said, so the screen never stays empty.
+        if (!hadCard && wantsCard(heard, reply))
+          void fetch("/api/ai/live/card", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ fromText: { heard, reply } }),
+          })
+            .then((rr) => (rr.ok ? rr.json() : null))
+            .then((d: { card?: Visual | null } | null) => {
+              if (d?.card && !x.closed) setCards([d.card]);
+            })
+            .catch(() => {});
         void fetch("/api/ai/live/turn", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -516,7 +531,13 @@ export function VoiceTalk({
           .then((d: { conversationId?: string } | null) => {
             if (!d?.conversationId) return;
             x.conv = d.conversationId;
-            cb.current.onTurn({ heard, reply, conversationId: d.conversationId, visuals: [], actions: [] });
+            cb.current.onTurn({
+              heard,
+              reply,
+              conversationId: d.conversationId,
+              visuals: [],
+              actions: [],
+            });
           })
           .catch(() => {});
       };
@@ -564,10 +585,18 @@ export function VoiceTalk({
               saveTurn();
               void x.decoding.then(() => {
                 const left = (x.nextAt - (x.ctx?.currentTime ?? 0)) * 1000;
-                window.setTimeout(() => {
-                  if (!x.closed && x.live2 && r.current.state === "speaking" && x.sources.size === 0)
-                    setState("listening");
-                }, Math.max(0, left) + 80);
+                window.setTimeout(
+                  () => {
+                    if (
+                      !x.closed &&
+                      x.live2 &&
+                      r.current.state === "speaking" &&
+                      x.sources.size === 0
+                    )
+                      setState("listening");
+                  },
+                  Math.max(0, left) + 80,
+                );
               });
             }
             for (const call of m.toolCall?.functionCalls ?? []) {
@@ -575,6 +604,7 @@ export function VoiceTalk({
               x.live2?.sendToolResponse({
                 functionResponses: [{ id: call.id, name: call.name, response: { shown: true } }],
               });
+              if (call.name === "show_card") x.cardThisTurn = true;
               if (call.name === "show_card")
                 void fetch("/api/ai/live/card", {
                   method: "POST",
@@ -584,8 +614,7 @@ export function VoiceTalk({
                   .then((rr) => (rr.ok ? rr.json() : null))
                   .then((d: { card?: Visual } | null) => {
                     const card = d?.card;
-                    if (card)
-                      setCards((c) => (c.some((v) => v.title === card.title) ? c : [card, ...c]));
+                    if (card) setCards([card]);
                   })
                   .catch(() => {});
             }
@@ -688,27 +717,6 @@ export function VoiceTalk({
     };
   }, [listen, startLive, stopAudio]);
 
-  // Another voice in a live talk: a new session with it (the voice is part of the token).
-  const firstVoice = useRef(voice);
-  useEffect(() => {
-    const x = r.current;
-    if (voice === firstVoice.current) return;
-    firstVoice.current = voice;
-    if (!x.live2) return;
-    x.switching = true;
-    try {
-      x.live2.close();
-    } catch {
-      /* already closed */
-    }
-    x.live2 = null;
-    stopAudio();
-    void startLive().then((ok) => {
-      x.switching = false;
-      if (!ok && !x.closed) void x.listen?.();
-    });
-  }, [voice, startLive, stopAudio]);
-
   const toggleMute = () => {
     const m = !muted;
     setMuted(m);
@@ -747,39 +755,11 @@ export function VoiceTalk({
       aria-modal="true"
       aria-label={t("voiceTalk")}
     >
-      <div className="flex w-full items-center justify-between p-4">
-        <div
-          role="radiogroup"
-          aria-label={t("talkVoice")}
-          className="flex rounded-full bg-white/10 p-0.5 text-xs"
-        >
-          {(["female", "male"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={voice === v}
-              onClick={() => {
-                setVoice(v);
-                try {
-                  localStorage.setItem("nn:talk-voice", v);
-                } catch {
-                  /* ignore */
-                }
-              }}
-              className={cn(
-                "rounded-full px-3 py-1 font-medium",
-                voice === v ? "bg-white text-black" : "text-white/70 hover:text-white",
-              )}
-            >
-              {v === "female" ? t("voiceFemale") : t("voiceMale")}
-            </button>
-          ))}
-        </div>
+      <div className="flex w-full items-center justify-end px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
         <button
           type="button"
           onClick={onClose}
-          className="rounded-full p-2 text-white/70 hover:bg-white/10 hover:text-white"
+          className="grid size-12 touch-manipulation place-items-center rounded-full bg-white/10 text-white hover:bg-white/20"
           aria-label={t("talkEnd")}
         >
           <X className="size-6" />
@@ -791,7 +771,7 @@ export function VoiceTalk({
         type="button"
         onClick={tap}
         className={cn(
-          "relative w-full max-w-[34rem] flex-1 touch-manipulation outline-none transition-opacity duration-300",
+          "relative w-full max-w-[34rem] flex-1 touch-manipulation transition-opacity duration-300 outline-none",
           muted && "opacity-40",
         )}
         aria-label={status}
@@ -803,16 +783,20 @@ export function VoiceTalk({
         {status}
       </p>
 
-      {cards.length > 0 && (
-        <div className="dark absolute top-16 right-4 z-10 hidden w-80 max-w-[40vw] flex-col gap-3 lg:flex">
-          {cards.map((v, i) => (
-            <VisualCard key={i} v={v} floating />
-          ))}
+      {cards[0] && (
+        // One card at a time: a new one takes the old one's place.
+        <div className="dark absolute top-20 right-4 z-10 hidden w-96 max-w-[40vw] lg:block">
+          <div key={cardKey(cards[0])} className="animate-scale-in">
+            <VisualCard v={cards[0]} floating />
+          </div>
         </div>
       )}
       <div className="flex w-full max-w-xl flex-col items-center gap-3 px-6 pb-[max(2rem,env(safe-area-inset-bottom))] text-center">
-        {cards.length > 0 && (
-          <div className="flex w-full flex-col gap-2 text-left lg:hidden">
+        {cards[0] && (
+          <div
+            key={cardKey(cards[0])}
+            className="animate-scale-in max-h-[45vh] w-full overflow-y-auto text-left lg:hidden"
+          >
             <VisualCard v={cards[0]} floating />
           </div>
         )}

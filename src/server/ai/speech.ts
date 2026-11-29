@@ -9,7 +9,8 @@ import { AppError } from "@/lib/errors";
 import { encodeMp3 } from "../audiobook";
 import { speak, speakLive, speechLeft } from "./gemini";
 
-const GEMINI_VOICE = { female: "Sulafat", male: "Charon" } as const;
+/** One voice for everyone (the owner asked, 2026-11-29): calm and male. */
+const GEMINI_VOICE = { female: "Charon", male: "Charon" } as const;
 const GEMINI_LANG: Record<string, string> = { uz: "uz-UZ", ru: "ru-RU", en: "en-US", tr: "tr-TR" };
 
 export type TalkVoice = {

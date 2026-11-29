@@ -20,8 +20,8 @@ import { getAiSettings } from "../settings";
 import { hitRateLimit } from "../rate-limit";
 import { limitsFor } from "../premium";
 import { knownContext, persona } from "./assistant";
-import { isAiConfigured } from "./gemini";
-import { runTool, toolsForGemini } from "./tools";
+import { generate, isAiConfigured } from "./gemini";
+import { runTool, TOOLS, toolsForGemini } from "./tools";
 import { voiceGate } from "./voice";
 
 /**
@@ -33,7 +33,8 @@ export const LIVE_MODELS = [
   "gemini-3.8-live",
   "gemini-2.5-flash-native-audio-latest",
 ];
-const VOICES = { female: "Sulafat", male: "Charon" } as const;
+/** One voice for everyone (the owner asked, 2026-11-29): calm and male. */
+const VOICES = { female: "Charon", male: "Charon" } as const;
 const LANG: Record<string, string> = { uz: "uz-UZ", ru: "ru-RU", en: "en-US" };
 
 const LIVE_RULES = `
@@ -43,7 +44,8 @@ THIS IS A LIVE VOICE CONVERSATION (like a phone call)
 - Simple question: one or two clear sentences. When something needs explaining, explain it properly in flowing spoken sentences, up to about a minute.
 - Spoken words only: no lists, headings, emojis, links or symbols; numbers and abbreviations as they are said.
 - What you know about the person (their library, progress, notes, goals) is in the profile above: use it directly.
-- To SHOW something (steps of a process, a timeline, a comparison, numbers, a summary, a quiz question) call show_card while you speak; one card per answer is enough.
+- To SHOW something (steps of a process, a timeline, a comparison, numbers, a summary, a quiz question) call show_card while you speak; one card per answer is enough. A quiz / question-and-answer round: EVERY question goes on the screen with show_card (quiz: the question, 3-4 options, the right index), then you read it out.
+- Never say "look at the screen" (or "ekranga qarang", "ekranda") unless you call show_card in that same answer. A new card replaces the old one on the screen.
 - In this voice mode you cannot change their data (add, edit, delete, plan). If they ask for that, say in one sentence that you will do it when they write it in the chat, where they can confirm it.
 - If the words sound garbled, take the likely meaning or ask briefly.`;
 
@@ -142,7 +144,10 @@ export async function liveSession(
       lastErr = err;
     }
   }
-  console.error("[nodinest] live token failed:", lastErr instanceof Error ? lastErr.message : lastErr);
+  console.error(
+    "[nodinest] live token failed:",
+    lastErr instanceof Error ? lastErr.message : lastErr,
+  );
   throw new AppError("AI_UNAVAILABLE", "live");
 }
 
@@ -205,4 +210,55 @@ export async function liveCard(ctx: AppContext, args: unknown, locale: string, t
     locale,
   } as Parameters<typeof runTool>[3])) as { card: unknown };
   return r.card;
+}
+
+/**
+ * The live voice said "look at the screen" (or asked a quiz question) but drew
+ * nothing: the card is made from what was just heard and said. Null when a
+ * card would not help.
+ */
+export async function liveCardFromText(
+  ctx: AppContext,
+  input: { heard: string; reply: string },
+  locale: string,
+  timeZone: string,
+) {
+  await hitRateLimit(db, `livecard:${ctx.userId}`, 30, 600).then((r) => {
+    if (!r.allowed) throw new AppError("RATE_LIMITED");
+  });
+  const res = await generate(
+    [
+      {
+        role: "user",
+        parts: [
+          {
+            text: `The person said: ${input.heard.slice(0, 1500)}\n\nThe voice assistant answered (spoken): ${input.reply.slice(0, 3000)}`,
+          },
+        ],
+      },
+    ],
+    {
+      systemInstruction: [
+        "The spoken answer above promised something on the screen (or asked a quiz question) but nothing was drawn. Make that card now, exactly matching what was said.",
+        "A quiz question that was asked → 'quiz' with that question, 3–4 short options (the right one among them) and 'answer' = its index. Steps → 'steps'; dates → 'timeline'; two things → 'compare'; numbers → 'chart'; otherwise 'points' (up to 6 short points).",
+        "Use only what the answer says (and well-known facts it relies on). Short title. Write in " +
+          aiLanguage(asLocale(locale)) +
+          ". If no card would help, return an empty title.",
+      ].join("\n"),
+      temperature: 0.2,
+      responseMimeType: "application/json",
+      responseJsonSchema: TOOLS.show_card.parameters,
+      thinkingConfig: { thinkingBudget: 512 },
+    },
+    { timeoutMs: 20_000 },
+  );
+  let args: unknown;
+  try {
+    args = JSON.parse(res.text ?? "{}");
+  } catch {
+    return null;
+  }
+  const ok = TOOLS.show_card.args.safeParse(args);
+  if (!ok.success) return null;
+  return liveCard(ctx, ok.data, locale, timeZone);
 }
