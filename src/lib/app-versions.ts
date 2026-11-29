@@ -8,9 +8,9 @@
  */
 export const RELEASE_BASE = "https://github.com/MDNoDX/nodinest/releases/download/apps";
 export const APPS = {
-  mac: { version: "1.5", file: "Roznoma-1.5.dmg" },
-  windows: { version: "1.0.0", file: "Roznoma-Setup-1.0.0.exe" },
-  android: { version: "1.0", file: "Roznoma-1.0.apk" },
+  mac: { version: "1.6", file: "Roznoma-1.6.dmg" },
+  windows: { version: "1.1.0", file: "Roznoma-Setup-1.1.0.exe" },
+  android: { version: "1.1", file: "Roznoma-1.1.apk" },
 } as const;
 export type AppPlatform = keyof typeof APPS;
 
