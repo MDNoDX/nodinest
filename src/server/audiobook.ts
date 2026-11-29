@@ -56,6 +56,15 @@ import {
   UNNAMED,
 } from "@/lib/audiobook-plan";
 import { type Locale } from "@/i18n/config";
+import {
+  audiobookJobKey,
+  clearJob,
+  finishJob,
+  JobCancelled,
+  jobHooks,
+  startJob,
+  type JobHooks,
+} from "./jobs";
 
 // ─── Voices ──────────────────────────────────────────────────────────────────
 
@@ -476,8 +485,43 @@ function cleanAnalysis(raw: Record<string, unknown>, pages: number): Analysis {
  * analysis (and the cached scripts).
  */
 export async function analyzeAudiobook(ctx: AppContext, resourceId: string, locale: Locale) {
+  // Its progress lives in job_progress, so the page shows a percent and a
+  // Cancel button, also after leaving and coming back (or when it started by
+  // itself after a PDF upload).
+  const key = audiobookJobKey(ctx.userId, resourceId);
+  if (!(await startJob(key, ""))) throw new AppError("CONFLICT", "job_running");
+  try {
+    const out = await analyzeBook(ctx, resourceId, locale, jobHooks(key));
+    await finishJob(key, "done", out);
+    return out;
+  } catch (e) {
+    if (e instanceof JobCancelled) {
+      await finishJob(key, "cancelled", null);
+      await withUser(db, ctx, (tx) =>
+        tx
+          .update(audiobooks)
+          .set({ status: "cancelled", error: null, updatedAt: new Date() })
+          .where(and(eq(audiobooks.userId, ctx.userId), eq(audiobooks.resourceId, resourceId))),
+      );
+      return null;
+    }
+    await finishJob(key, "failed", { code: e instanceof AppError ? e.code : "INTERNAL" });
+    throw e;
+  }
+}
+
+async function analyzeBook(ctx: AppContext, resourceId: string, locale: Locale, job: JobHooks) {
   await gate(ctx, "ask");
   const started = Date.now();
+  // Steps: chapters, the main reading, each later part (cast), the plan.
+  let steps = 3;
+  let done = 0;
+  const tick = async () => {
+    done++;
+    await job.step(Math.min(done, steps), steps);
+    if (await job.stop()) throw new JobCancelled();
+  };
+  await job.step(0, steps);
   const facts = await resourceFacts(ctx, resourceId);
   const [pages, src] = await Promise.all([
     loadBookPages(ctx, resourceId),
@@ -579,6 +623,7 @@ export async function analyzeAudiobook(ctx: AppContext, resourceId: string, loca
           const st = await getStructure(ctx, resourceId);
           return st && st.source !== "pending" ? st : findStructure(ctx, resourceId, locale);
         })();
+    await tick();
     let parts;
     let bodies: string[] = [];
     if (scanned) {
@@ -591,6 +636,7 @@ export async function analyzeAudiobook(ctx: AppContext, resourceId: string, loca
       ];
     } else {
       bodies = bookParts(cleanPages(pages, structure?.noise));
+      steps = 3 + Math.max(0, bodies.length - 1);
       parts = [
         { text: `${factsText(facts)}\n\nBOOK TEXT (part 1 of ${bodies.length})${bodies[0]}` },
       ];
@@ -609,11 +655,16 @@ export async function analyzeAudiobook(ctx: AppContext, resourceId: string, loca
     // Long books: the other parts are read (one after another, to stay within
     // the per-minute token limit) for the characters who appear later.
     const res = await resP;
+    await tick();
     const extra: (Awaited<ReturnType<typeof moreCast>> | null)[] = [];
     for (const [i, b] of bodies.slice(1).entries()) {
       // Stay well inside the function's 5 minutes; the first part has the main cast.
-      if (Date.now() - started > 190_000) break;
+      if (Date.now() - started > 190_000) {
+        done = steps - 1;
+        break;
+      }
       extra.push(await moreCast(facts, b, i + 2, bodies.length, locale).catch(() => null));
+      await tick();
     }
     const raw = JSON.parse(res.text ?? "{}") as Record<string, unknown>;
     mergeCast(raw, extra);
@@ -699,12 +750,13 @@ export async function analyzeAudiobook(ctx: AppContext, resourceId: string, loca
     });
     return { id: row.id, segments: plan.segs.length };
   } catch (err) {
-    await withUser(db, ctx, (tx) =>
-      tx
-        .update(audiobooks)
-        .set({ status: "failed", error: err instanceof AppError ? err.code : "failed" })
-        .where(eq(audiobooks.id, row.id)),
-    );
+    if (!(err instanceof JobCancelled))
+      await withUser(db, ctx, (tx) =>
+        tx
+          .update(audiobooks)
+          .set({ status: "failed", error: err instanceof AppError ? err.code : "failed" })
+          .where(eq(audiobooks.id, row.id)),
+      );
     throw err;
   }
 }
@@ -1373,6 +1425,7 @@ export async function resetAudiobook(ctx: AppContext, resourceId: string) {
       .delete(audiobooks)
       .where(and(eq(audiobooks.userId, ctx.userId), eq(audiobooks.resourceId, resourceId))),
   );
+  await clearJob(audiobookJobKey(ctx.userId, resourceId));
 }
 
 // ─── How far a part has come (the player shows it instead of guessing) ────────

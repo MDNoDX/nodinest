@@ -74,7 +74,9 @@
     "tryAgain": "Try again",
     "or": "or",
     "change": "Change",
-    "ok": "OK"
+    "ok": "OK",
+    "jobStopping": "Stopping…",
+    "jobLeave": "You can leave this page — it keeps going and shows here when you come back."
   },
   "nav": {
     "main": "Main navigation",
@@ -1943,10 +1945,7 @@
     "makeTime": "The AI reads the source closely and writes questions that do not repeat. Usually 1–4 minutes.",
     "dueHint": "A few minutes, and it stays with you.",
     "start": "Start",
-    "makeCancel": "Cancel",
-    "makeStopping": "Stopping…",
-    "makeCancelled": "Making questions was cancelled",
-    "makeLeave": "You can leave this page — it keeps going and shows here when you come back."
+    "makeCancelled": "Making questions was cancelled"
   },
   "feedback": {
     "tabWrite": "Write to the admin",
@@ -2236,7 +2235,9 @@
     "statusNotReady": "This part is not ready yet. Press the download mark to make it.",
     "makingPart": "Part {n} · {pct}%",
     "cancelMaking": "Stop making",
-    "modeBefore": "Choose before making: one voice is quicker, with the characters livelier."
+    "modeBefore": "Choose before making: one voice is quicker, with the characters livelier.",
+    "prepCancelled": "Audiobook preparation was cancelled",
+    "prepJob": "Reading the book and preparing it…"
   },
   "reader": {
     "title": "Read the book",

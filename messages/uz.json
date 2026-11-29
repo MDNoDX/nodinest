@@ -74,7 +74,9 @@
     "tryAgain": "Qayta uriniş",
     "or": "yoki",
     "change": "Özgartiriş",
-    "ok": "Tuşunarli"
+    "ok": "Tuşunarli",
+    "jobStopping": "Töxtatilmoqda…",
+    "jobLeave": "Boşqa sahifaga ötişingiz mumkin — iş davom etadi, qaytsangiz şu yerda körinadi."
   },
   "nav": {
     "main": "Asosiy navigatsiya",
@@ -1943,10 +1945,7 @@
     "makeTime": "AI manbani çuqur öqib, bir-birini takrorlamaydigan savollar tuzadi. Odatda 1–4 daqiqa oladi.",
     "dueHint": "Bir neça daqiqa — esda yaxşiroq qoladi.",
     "start": "Boşlaş",
-    "makeCancel": "Bekor qiliş",
-    "makeStopping": "Töxtatilmoqda…",
-    "makeCancelled": "Savol tayyorlaş bekor qilindi",
-    "makeLeave": "Boşqa sahifaga ötişingiz mumkin — tayyorlaş davom etadi, qaytsangiz şu yerda körinadi."
+    "makeCancelled": "Savol tayyorlaş bekor qilindi"
   },
   "feedback": {
     "tabWrite": "Adminga yoziş",
@@ -2236,7 +2235,9 @@
     "statusNotReady": "Bu qism hali tayyor emas. Tayyorlaş uçun yuklab oliş belgisini bosing.",
     "makingPart": "{n}-qism · {pct}%",
     "cancelMaking": "Tayyorlaşni toxtatiş",
-    "modeBefore": "Tayyorlaşdan oldin tanlang: bitta ovoz tezroq va arzonroq, qahramonlar bilan jonliroq."
+    "modeBefore": "Tayyorlaşdan oldin tanlang: bitta ovoz tezroq va arzonroq, qahramonlar bilan jonliroq.",
+    "prepCancelled": "Audiokitob tayyorlaş bekor qilindi",
+    "prepJob": "Kitob öqilmoqda va tayyorlanmoqda…"
   },
   "reader": {
     "title": "Kitobni öqiş",

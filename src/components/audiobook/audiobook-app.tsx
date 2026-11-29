@@ -21,16 +21,19 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
-  analyzeAudiobookAction,
+  cancelAudiobookAction,
   setAudioModeAction,
   setVoiceAction,
+  startAudiobookAction,
 } from "@/app/actions/audiobook";
 import { Cover } from "@/components/library/cover";
 import { ShareSwitch } from "@/components/social/share-switch";
 import { Button } from "@/components/ui/button";
+import { JobBar } from "@/components/ui/job-bar";
+import type { JobView } from "@/server/jobs";
 import { cn } from "@/lib/cn";
 import type { AudiobookView } from "@/server/audiobook";
 import { errorToast } from "@/lib/error-toast";
@@ -428,22 +431,61 @@ export function AudiobookApp({
   const [cast, setCast] = useState(false);
   const errText = (code: string | null) =>
     code && te.has(code as "INTERNAL") ? te(code as "INTERNAL") : t("failed");
-  const analyzing = busy || view?.status === "analyzing";
 
-  // The preparation also starts by itself after a PDF upload: wait for it.
+  // The preparation runs on the server (also by itself after a PDF upload);
+  // this page follows it: percent, Cancel, and the same after coming back.
+  const [job, setJob] = useState<JobView | null>(null);
+  const watched = useRef(false);
+  const running = job?.state === "running" || job?.state === "cancelling";
+  const poll = useCallback(async () => {
+    const r = await fetch(`/api/jobs/audiobook?id=${resource.id}`, { cache: "no-store" }).catch(
+      () => null,
+    );
+    if (!r?.ok) return;
+    const { job: j } = (await r.json()) as { job: JobView | null };
+    const was = watched.current;
+    watched.current = j?.state === "running" || j?.state === "cancelling";
+    setJob(j);
+    if (was && j && !watched.current) {
+      // It ended while this page watched: say how and show the result.
+      if (j.state === "cancelled") toast(t("prepCancelled"));
+      else if (j.state === "failed")
+        toast.error(errText((j.result as { code?: string } | null)?.code ?? null));
+      router.refresh();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resource.id, router]);
   useEffect(() => {
-    if (view?.status !== "analyzing" || busy) return;
-    const timer = setInterval(() => router.refresh(), 8000);
+    const first = setTimeout(() => void poll(), 0);
+    return () => clearTimeout(first);
+  }, [poll]);
+  useEffect(() => {
+    if (!running && !busy && view?.status !== "analyzing") return;
+    const timer = setInterval(() => void poll(), 1500);
     return () => clearInterval(timer);
-  }, [view?.status, busy, router]);
+  }, [running, busy, view?.status, poll]);
+  // A preparation whose worker died (no step for minutes) is shown as failed.
+  const stale = view?.status === "analyzing" && job?.state === "failed";
+  const analyzing = (busy || running || view?.status === "analyzing") && !stale;
 
   const prepare = async () => {
     setBusy(true);
-    const r = await analyzeAudiobookAction(resource.id).catch(() => null);
-    if (r?.ok && cast) await setAudioModeAction(resource.id, true).catch(() => null);
+    const r = await startAudiobookAction(resource.id, cast).catch(() => null);
+    if (!r || !r.ok) {
+      setBusy(false);
+      return toast.error(errText(r && !r.ok ? r.code : null));
+    }
+    // The job row appears in a moment; until then the bar starts at 0 %.
+    watched.current = true;
+    setJob({
+      state: "running",
+      done: 0,
+      total: 3,
+      label: null,
+      result: null,
+      updatedAt: new Date().toISOString(),
+    });
     setBusy(false);
-    if (!r || !r.ok) return toast.error(errText(r && !r.ok ? r.code : null));
-    router.refresh();
   };
 
   return (
@@ -477,10 +519,21 @@ export function AudiobookApp({
           />
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <h1 className="text-2xl font-bold tracking-tight">{resource.title}</h1>
-            {view?.status === "failed" && (
-              <p className="text-danger text-sm">{errText(view.error)}</p>
+            {(view?.status === "failed" || stale) && !analyzing && (
+              <p className="text-danger text-sm">
+                {errText(stale ? "TIMEOUT" : (view?.error ?? null))}
+              </p>
             )}
-            {analyzing ? (
+            {analyzing && job && running ? (
+              <JobBar
+                job={job}
+                label={t("prepJob")}
+                onCancel={() => {
+                  setJob({ ...job, state: "cancelling" });
+                  void cancelAudiobookAction(resource.id);
+                }}
+              />
+            ) : analyzing ? (
               <p className="text-muted flex items-center gap-2 text-sm">
                 <Loader2 className="size-4 animate-spin" /> {t("preparing")}
               </p>

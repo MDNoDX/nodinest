@@ -23,6 +23,25 @@ export type JobView = {
 const STALE_MS = 6 * 60_000;
 
 export const cardsJobKey = (userId: string) => `job:cards:${userId}`;
+export const audiobookJobKey = (userId: string, resourceId: string) =>
+  `job:audiobook:${userId}:${resourceId}`;
+
+/** Thrown between steps when the person cancelled the job. */
+export class JobCancelled extends Error {}
+
+/** What a worker gets: report a step, ask whether to stop. */
+export type JobHooks = {
+  step(done: number, total: number): Promise<void>;
+  stop(): Promise<boolean>;
+};
+
+/** Hooks bound to one key (step errors never stop the work). */
+export function jobHooks(key: string): JobHooks {
+  return {
+    step: (d, t) => stepJob(key, d, t).catch(() => {}),
+    stop: () => wantsStop(key).catch(() => false),
+  };
+}
 
 export async function readJob(key: string): Promise<JobView | null> {
   const [r] = await db.select().from(jobProgress).where(eq(jobProgress.key, key));

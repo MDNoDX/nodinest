@@ -37,6 +37,7 @@ import {
 import type { JobView } from "@/server/jobs";
 import { ask } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
+import { JobBar } from "@/components/ui/job-bar";
 import { cn } from "@/lib/cn";
 import { useDebounced } from "@/lib/hooks";
 import { intervalLabel, schedule, type Grade } from "@/lib/srs";
@@ -379,6 +380,7 @@ function Maker({
       />
       {running && job ? (
         <JobBar
+          className="mt-3"
           job={job}
           label={t("makingDeep")}
           onCancel={() => {
@@ -830,41 +832,3 @@ function SessionView({ s, setS }: { s: Session; setS: (s: Session | null) => voi
 }
 
 /** A job on its way: what it makes, the percent, a bar, and Cancel. */
-function JobBar({ job, label, onCancel }: { job: JobView; label: string; onCancel: () => void }) {
-  const t = useTranslations("review");
-  const stopping = job.state === "cancelling";
-  // Between the server's steps the bar keeps creeping toward the next one
-  // (never reaching it), so a long single AI request does not sit at 0 %.
-  const [since, setSince] = useState(() => ({ done: job.done, at: Date.now() }));
-  const [now, setNow] = useState(() => Date.now());
-  if (since.done !== job.done) setSince({ done: job.done, at: now });
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(id);
-  }, []);
-  const total = Math.max(1, job.total);
-  const creep = stopping ? 0 : 0.85 * (1 - Math.exp(-(now - since.at) / 30_000));
-  const pct = Math.min(99, Math.round(((Math.min(job.done, total) + creep) / total) * 100));
-  return (
-    <div className="bg-primary-soft/60 mt-3 flex flex-col gap-2 rounded-xl p-3" aria-live="polite">
-      <div className="flex items-center gap-2 text-sm">
-        <Loader2 className="text-primary size-4 shrink-0 animate-spin" />
-        <span className="min-w-0 flex-1 truncate font-medium">
-          {stopping ? t("makeStopping") : label}
-          {job.label ? <span className="text-muted font-normal"> · {job.label}</span> : null}
-        </span>
-        <span className="text-primary font-semibold tabular-nums">{pct}%</span>
-        <Button size="sm" variant="outline" disabled={stopping} onClick={onCancel}>
-          {t("makeCancel")}
-        </Button>
-      </div>
-      <div className="bg-surface h-1.5 overflow-hidden rounded-full">
-        <div
-          className="bg-primary h-full rounded-full transition-[width] duration-700"
-          style={{ width: `${Math.max(3, pct)}%` }}
-        />
-      </div>
-      <p className="text-muted text-xs">{t("makeLeave")}</p>
-    </div>
-  );
-}

@@ -20,6 +20,7 @@ import { schedule, type Grade } from "@/lib/srs";
 import { generate } from "./ai/gemini";
 import { factsText, gate, langRule, resourceFacts } from "./ai/study";
 import { LOCALES } from "@/i18n/config";
+import { JobCancelled, type JobHooks } from "./jobs";
 
 const MAX_MATERIAL = 120_000;
 
@@ -305,13 +306,12 @@ const DEEP_MAX_PARTS = 10;
  * material is split into parts that are studied in parallel (fast even for a
  * whole book or a long konspekt); near-duplicates are removed afterwards.
  */
-/** Thrown between steps when the person cancelled the job. */
-export class JobCancelled extends Error {}
+export { JobCancelled };
 
 export async function generateCards(
   ctx: AppContext,
   raw: unknown,
-  job?: { step(done: number, total: number): Promise<void>; stop(): Promise<boolean> },
+  job?: JobHooks,
 ) {
   const a = generateInput.parse(raw);
   const deep = a.depth === "deep";
