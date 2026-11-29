@@ -1,6 +1,6 @@
-/** Builds messages/uz-Cyrl.json from messages/uz.json: npx tsx scripts/uz-cyrl.ts */
+/** Builds messages/uz-Cyrl.json from messages/uz.json: npx tsx scripts/i18n/uz-cyrl.ts */
 import { readFileSync, writeFileSync } from "node:fs";
-import { toCyrillicMessage } from "../src/lib/uz-cyrl";
+import { toCyrillicMessage } from "../../src/lib/uz-cyrl";
 
 // Strings are converted; arrays stay arrays (lists of ideas, etc.).
 const walk = (v: unknown): unknown =>

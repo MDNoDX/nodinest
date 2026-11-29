@@ -2,7 +2,7 @@
  * Uzbek Latin → the alphabet of the 2026 law: Oʻ → Ö, Gʻ → Ğ, Sh → Ş, Ch → Ç
  * ("ng" is no longer a separate letter, so its spelling does not change; the
  * tutuq ’ stays). Words in other languages (Chrome, Shift…) are left alone.
- * Pure; used for the UI texts (scripts/uz-latin.ts) and Intl dates at runtime.
+ * Pure; used for the UI texts (scripts/i18n/uz-latin.ts) and Intl dates at runtime.
  */
 const FOREIGN = new Set(
   [

@@ -1,5 +1,5 @@
 // Writes the plan icons (colour, Fluent Emoji Flat, MIT) to public/plan-icons/.
-// Run after changing the list: node scripts/make-plan-icons.mjs
+// Run after changing the list: node scripts/assets/make-plan-icons.mjs
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const ICONS = {

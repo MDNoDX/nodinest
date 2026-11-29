@@ -16,7 +16,7 @@ Yangi usta shu sahifadan boshlaydi. Har bir narsa qayerda turgani shu yerda yozi
 | `drizzle/` | Baza migratsiyalari |
 | `public/` | Ochiq fayllar: ikonkalar, service worker |
 | `tests/` | `unit/`, `integration/`, `e2e/` |
-| `scripts/` | Yordamchi buyruqlar: migratsiya, ikonka, tekshiruv |
+| `scripts/` | Yordamchi buyruqlar: `db/` (migratsiya, seed, admin), `i18n/` (lotin / kirill, tarjima, kalitlar), `assets/` (ikonkalar, pdfjs), `ops/` (Telegram, zaxira) |
 | `apps/mobile/` | iPhone va Android ilovasi (Capacitor) |
 | `apps/windows/` | Windows ilovasi (Electron) |
 | `apps/mac/` | Mac ilovasi (Swift) |

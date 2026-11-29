@@ -11,7 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     // The installed apps have their own tools.
     "apps/**",
-    // pdf.js worker + decoders copied by scripts/copy-pdfjs.mjs
+    // pdf.js worker + decoders copied by scripts/assets/copy-pdfjs.mjs
     "public/pdfjs/**",
     "out/**",
     "build/**",

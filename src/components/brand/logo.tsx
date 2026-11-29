@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
  * as a paper ring with a journal's ribbon bookmark hanging from it, and its
  * two dots as a sun and a moon — day and night, a book kept every day. The
  * same drawing as the app icon (public/nodinest-icon.svg, src/app/icon.svg;
- * PNGs by scripts/make-icons.mjs), on its own night-blue tile.
+ * PNGs by scripts/assets/make-icons.mjs), on its own night-blue tile.
  */
 export function LogoSymbol({
   className,

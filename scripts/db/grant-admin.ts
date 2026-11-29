@@ -31,7 +31,7 @@ async function main() {
     throw new Error(`No user with email ${email}. Sign in once first.`);
   }
   await sql`insert into nodinest.audit_logs (actor_id, action, entity_type, entity_id, after, meta)
-    values (null, 'role.cli_set', 'user', ${rows[0].id}, ${sql.json({ role })}, ${sql.json({ via: "scripts/grant-admin.ts" })})`;
+    values (null, 'role.cli_set', 'user', ${rows[0].id}, ${sql.json({ role })}, ${sql.json({ via: "scripts/db/grant-admin.ts" })})`;
   await sql.end();
   console.log(`✓ ${email} is now ${role}`);
 }

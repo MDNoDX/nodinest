@@ -50,7 +50,7 @@ next-env.d.ts
 /.next-build/
 /dist
 
-# Copied from pdfjs-dist by scripts/copy-pdfjs.mjs (postinstall)
+# Copied from pdfjs-dist by scripts/assets/copy-pdfjs.mjs (postinstall)
 /public/pdfjs/
 
 # Netlify

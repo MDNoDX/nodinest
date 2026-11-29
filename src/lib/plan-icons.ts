@@ -1,6 +1,6 @@
 /**
  * Icons for plan items: colour pictures in public/plan-icons (Fluent Emoji, made
- * by scripts/make-plan-icons.mjs), so they work offline. Plus a guess from the
+ * by scripts/assets/make-plan-icons.mjs), so they work offline. Plus a guess from the
  * title, in any of the site's languages. No guess means no icon choice: `pin`.
  */
 import { normalizeText } from "@/lib/normalize";

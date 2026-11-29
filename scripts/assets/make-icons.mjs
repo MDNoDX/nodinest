@@ -1,4 +1,4 @@
-// Generates PWA / app icons from the logo. Run: node scripts/make-icons.mjs
+// Generates PWA / app icons from the logo. Run: node scripts/assets/make-icons.mjs
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 

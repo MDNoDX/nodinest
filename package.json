@@ -11,14 +11,14 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx scripts/migrate.ts",
-    "db:seed": "tsx scripts/seed.ts",
-    "admin:grant": "tsx scripts/grant-admin.ts",
+    "db:migrate": "tsx scripts/db/migrate.ts",
+    "db:seed": "tsx scripts/db/seed.ts",
+    "admin:grant": "tsx scripts/db/grant-admin.ts",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
-    "postinstall": "node scripts/copy-pdfjs.mjs"
+    "postinstall": "node scripts/assets/copy-pdfjs.mjs"
   },
   "dependencies": {
     "@breezystack/lamejs": "1.2.7",

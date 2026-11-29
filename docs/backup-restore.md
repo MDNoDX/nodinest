@@ -26,7 +26,7 @@ har javob ≤ 4 MB). Audiokitob ovozlari ko'chirilmaydi (qayta ovozlatsa bo'ladi
 Bir martalik sozlash (repo papkasida, `.env.netlify` dan o'qiydi, qiymatlar ko'rsatilmaydi):
 
 ```bash
-sh scripts/backup-secrets.sh
+sh scripts/ops/backup-secrets.sh
 ```
 
 Tiklash:

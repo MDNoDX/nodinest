@@ -1,7 +1,7 @@
 // Fills messages/ru.json: every key still equal to English is translated with
 // Gemini (batches of 40, placeholders checked), then written back. Repeatable —
 // run again when the free daily quota is back:
-//   GEMINI_API_KEY=… node scripts/translate-ru.mjs
+//   GEMINI_API_KEY=… node scripts/i18n/translate-ru.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 
 const KEY = process.env.GEMINI_API_KEY;

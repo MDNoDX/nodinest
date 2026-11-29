@@ -29,7 +29,7 @@ describe("i18n catalogs", () => {
     expect(keys(uz).sort()).toEqual(keys(en).sort());
     expect(keys(ru).sort()).toEqual(keys(en).sort());
   });
-  it("Uzbek Cyrillic is generated from the Latin file (run scripts/uz-cyrl.ts)", () => {
+  it("Uzbek Cyrillic is generated from the Latin file (run scripts/i18n/uz-cyrl.ts)", () => {
     const walk = (v: unknown): unknown =>
       typeof v === "string"
         ? toCyrillicMessage(v)

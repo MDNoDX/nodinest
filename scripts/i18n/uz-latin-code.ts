@@ -1,11 +1,11 @@
 /**
  * Converts the Uzbek string literals of a source file region to the 2026
- * alphabet: npx tsx scripts/uz-latin-code.ts <file> <startMarker> <endMarker>
+ * alphabet: npx tsx scripts/i18n/uz-latin-code.ts <file> <startMarker> <endMarker>
  * (markers are exact text; the region is between them; "-" = file start/end).
  * Only the text inside "…" and `…` literals changes (never ${…} code).
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { toNewUz } from "../src/lib/uz-latin";
+import { toNewUz } from "../../src/lib/uz-latin";
 
 const [file, startM, endM] = process.argv.slice(2);
 const src = readFileSync(file, "utf8");

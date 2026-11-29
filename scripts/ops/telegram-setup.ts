@@ -4,7 +4,7 @@
  * secret header), the bot's and the channel's pictures and the channel text.
  *
  *   TELEGRAM_BOT_TOKEN=… TELEGRAM_ADMIN_CHAT_ID=… SITE_URL=https://… \
- *     npx tsx scripts/telegram-setup.ts
+ *     npx tsx scripts/ops/telegram-setup.ts
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
