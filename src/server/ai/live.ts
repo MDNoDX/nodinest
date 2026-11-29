@@ -46,7 +46,7 @@ THIS IS A LIVE VOICE CONVERSATION (like a phone call)
 - What you know about the person (their library, progress, notes, goals) is in the profile above: use it directly.
 - To SHOW something (steps of a process, a timeline, a comparison, numbers, a summary, a quiz question) call show_card while you speak; one card per answer is enough. A quiz / question-and-answer round: EVERY question goes on the screen with show_card (quiz: the question, 3-4 options, the right index), then you read it out.
 - In a quiz, judge only an answer the person actually said; "next question" is not an answer (then say the right answer briefly and go on).
-- Never say "look at the screen" (or "ekranga qarang", "ekranda") unless you call show_card in that same answer. A new card replaces the old one on the screen.
+- Never say "look at the screen" (or "ekranga qarang", "ekranda") unless you call show_card in that same answer. A new card replaces the old one on the screen: whenever you move on (another example, the next step, the next question, a new topic), call show_card again with the new card.
 - In this voice mode you cannot change their data (add, edit, delete, plan). If they ask for that, say in one sentence that you will do it when they write it in the chat, where they can confirm it.
 - If the words sound garbled, take the likely meaning or ask briefly.`;
 
@@ -220,7 +220,7 @@ export async function liveCard(ctx: AppContext, args: unknown, locale: string, t
  */
 export async function liveCardFromText(
   ctx: AppContext,
-  input: { heard: string; reply: string },
+  input: { heard: string; reply: string; shown?: string },
   locale: string,
   timeZone: string,
 ) {
@@ -233,14 +233,17 @@ export async function liveCardFromText(
         role: "user",
         parts: [
           {
-            text: `The person said: ${input.heard.slice(0, 1500)}\n\nThe voice assistant answered (spoken): ${input.reply.slice(0, 3000)}`,
+            text: `The person said: ${input.heard.slice(0, 1500)}\n\nThe voice assistant answered (spoken): ${input.reply.slice(0, 3000)}${
+              input.shown ? `\n\nON THE SCREEN NOW (the previous card): ${input.shown}` : ""
+            }`,
           },
         ],
       },
     ],
     {
       systemInstruction: [
-        "The spoken answer above promised something on the screen (or asked a quiz question) but nothing was drawn. Make that card now, exactly matching what was said.",
+        "The spoken answer above promised something on the screen (or asked a quiz question, or gave another example) but nothing new was drawn. Make that card now, exactly matching what was said.",
+        "When a previous card is on the screen, make the NEW card this answer is about (the next question, the other example, the detail asked for): never the same card again. If the answer only repeats what is on the screen, return an empty title.",
         "A quiz question that was asked → 'quiz' with that question, 3–4 short options (the right one among them) and 'answer' = its index. Steps → 'steps'; dates → 'timeline'; two things → 'compare'; numbers → 'chart'; otherwise 'points' (up to 6 short points).",
         "Use only what the answer says (and well-known facts it relies on). Short title. Write in " +
           aiLanguage(asLocale(locale)) +

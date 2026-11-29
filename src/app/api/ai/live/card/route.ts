@@ -15,7 +15,13 @@ export async function POST(req: NextRequest) {
     const args: unknown = await req.json();
     // No card came with the answer: one is made from its words.
     const text = z
-      .object({ fromText: z.object({ heard: z.string().max(4000), reply: z.string().max(8000) }) })
+      .object({
+        fromText: z.object({
+          heard: z.string().max(4000),
+          reply: z.string().max(8000),
+          shown: z.string().max(2000).default(""),
+        }),
+      })
       .safeParse(args);
     if (text.success)
       return json({

@@ -1,5 +1,5 @@
 "use client";
-import { X } from "lucide-react";
+import { Mic, MicOff, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
@@ -174,8 +174,11 @@ export function VoiceTalk({
     switching: false,
     /** A card came during this answer (else one may be made from its words). */
     cardThisTurn: false,
+    /** The card on the screen now (a new one must not repeat it). */
+    shown: null as Visual | null,
   });
   useEffect(() => {
+    r.current.shown = cards[0] ?? null;
     r.current.state = state;
     r.current.muted = muted;
     r.current.voice = voice;
@@ -515,7 +518,13 @@ export function VoiceTalk({
           void fetch("/api/ai/live/card", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ fromText: { heard, reply } }),
+            body: JSON.stringify({
+              fromText: {
+                heard,
+                reply,
+                shown: x.shown ? JSON.stringify(x.shown).slice(0, 2000) : "",
+              },
+            }),
           })
             .then((rr) => (rr.ok ? rr.json() : null))
             .then((d: { card?: Visual | null } | null) => {
@@ -807,6 +816,19 @@ export function VoiceTalk({
           </div>
         )}
         {error && <p className="text-sm text-red-300">{error}</p>}
+        {/* The microphone: on = it hears you and answers; off = your voice does not reach it. */}
+        <button
+          type="button"
+          onClick={toggleMute}
+          className={cn(
+            "mt-1 grid size-16 touch-manipulation place-items-center rounded-full transition-colors",
+            muted ? "bg-white text-black" : "bg-white/12 text-white hover:bg-white/20",
+          )}
+          aria-label={muted ? t("micOn") : t("micOff")}
+          aria-pressed={!muted}
+        >
+          {muted ? <MicOff className="size-7" /> : <Mic className="size-7" />}
+        </button>
       </div>
     </div>
   );

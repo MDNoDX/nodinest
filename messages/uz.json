@@ -985,7 +985,9 @@
     "sayYesNo": "Tugmani bosing yoki «ha» yoki «yöq» deng.",
     "premiumMonths": "{n} oy Premium",
     "selectAll": "Hammasini tanlaş",
-    "selectNone": "Tanlovni olib taşlaş"
+    "selectNone": "Tanlovni olib taşlaş",
+    "micOn": "Mikrofonni yoqiş",
+    "micOff": "Mikrofonni öçiriş"
   },
   "stats": {
     "title": "Körsatkiçlar",

@@ -985,7 +985,9 @@
     "sayYesNo": "Press the button, or say \"yes\" or \"no\".",
     "premiumMonths": "Premium for {n} months",
     "selectAll": "Select all",
-    "selectNone": "Clear selection"
+    "selectNone": "Clear selection",
+    "micOn": "Turn the microphone on",
+    "micOff": "Turn the microphone off"
   },
   "stats": {
     "title": "Metrics",
