@@ -269,7 +269,11 @@ export function ResourceForm({
         if (loud) toast.success(t("resource.durationDetected"));
       } else if (loud) toast.error(code ? t(`errors.${code}`) : t("resource.durationUnknown"));
     });
-  const coverPreview = v.coverFileId ? `/api/files/${v.coverFileId}` : v.coverUrl || null;
+  // A link that is not a picture itself (a shop page, a search) shows no broken
+  // image while its cover is being found: the upload tile stays until then.
+  const [brokenPreview, setBrokenPreview] = useState<string | null>(null);
+  const previewSrc = v.coverFileId ? `/api/files/${v.coverFileId}` : v.coverUrl || null;
+  const coverPreview = previewSrc && previewSrc !== brokenPreview ? previewSrc : null;
 
   const submit = (allowDuplicate = false) =>
     start(async () => {
@@ -625,6 +629,7 @@ export function ResourceForm({
                   src={coverPreview}
                   alt=""
                   referrerPolicy="no-referrer"
+                  onError={() => setBrokenPreview(coverPreview)}
                   className={cn(
                     "border-border w-full rounded-xl border object-cover shadow-sm",
                     portraitCover ? "aspect-[2/3]" : "aspect-video",
@@ -654,6 +659,9 @@ export function ResourceForm({
               <Link2 className="size-3.5" /> {t("resource.coverUrl")}
             </label>
             <CoverLinkInput
+              hint={[v.title, v.contributors[0]?.label || v.contributors[0]?.newPersonName]
+                .filter(Boolean)
+                .join(" ")}
               value={v.coverUrl}
               invalid={!!err("coverUrl")}
               onChange={(url) =>
@@ -1330,11 +1338,14 @@ export function ResourceForm({
  * server finds the picture and keeps our own copy, which becomes the cover.
  */
 function CoverLinkInput({
+  hint,
   value,
   invalid,
   onChange,
   onFound,
 }: {
+  /** The title (and author) typed so far: searched when the link itself shows no picture. */
+  hint: string;
   value: string;
   invalid: boolean;
   onChange: (url: string) => void;
@@ -1348,7 +1359,7 @@ function CoverLinkInput({
     if (busy || !/^https?:\/\/\S{4,}/i.test(url) || url === tried) return;
     setTried(url);
     setBusy(true);
-    const r = await coverFromLinkAction(url).catch(() => null);
+    const r = await coverFromLinkAction(url, hint).catch(() => null);
     setBusy(false);
     if (r?.ok) {
       onFound(r.data.fileId);
