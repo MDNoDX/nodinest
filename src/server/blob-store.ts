@@ -39,12 +39,15 @@ const ROOT = "files/";
 
 /**
  * Production always uses Vercel Blob (a missing token throws instead of
- * quietly writing to a function's throwaway disk). The disk store is for
- * development, tests, or NN_LOCAL_BLOBS=1 (e.g. `next start` on this Mac).
+ * quietly writing to a function's throwaway disk). Development and tests use
+ * the disk store, so a test upload never lands in the live store; set
+ * NN_REMOTE_BLOBS=1 to try the real store from this Mac, NN_LOCAL_BLOBS=1 to
+ * keep `next start` on the disk.
  */
 function useVercel() {
   if (process.env.NN_LOCAL_BLOBS === "1") return false;
-  return process.env.NODE_ENV === "production" || !!process.env.BLOB_READ_WRITE_TOKEN;
+  if (process.env.NODE_ENV === "production") return true;
+  return process.env.NN_REMOTE_BLOBS === "1" && !!process.env.BLOB_READ_WRITE_TOKEN;
 }
 
 let backend: Promise<Backend> | null = null;
