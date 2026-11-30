@@ -766,6 +766,7 @@ function SpeedMenu({
         }}
         onPointerUp={() => window.clearTimeout(hold.current.timer)}
         onPointerLeave={() => window.clearTimeout(hold.current.timer)}
+        onPointerCancel={() => window.clearTimeout(hold.current.timer)}
         onClick={() => {
           // A hold already opened the menu: that press is not also a step.
           if (hold.current.opened) return;
@@ -773,7 +774,10 @@ function SpeedMenu({
           step();
         }}
         onContextMenu={(e) => {
+          // A phone's long press (or a right click) opens the speeds; the click after it is not a step.
           e.preventDefault();
+          window.clearTimeout(hold.current.timer);
+          hold.current.opened = true;
           setOpen(true);
         }}
         aria-haspopup="listbox"

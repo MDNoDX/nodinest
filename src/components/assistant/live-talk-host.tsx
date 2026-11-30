@@ -5,7 +5,7 @@
  * the site. The chat starts it and, while it is open, receives its turns and
  * shows its proposal cards; elsewhere the turns are saved by the server.
  */
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { Visual } from "./visual-card";
 import { primeLiveAudio, VoiceTalk, type TurnAction } from "./voice-talk";
 
@@ -34,22 +34,30 @@ export function LiveTalkProvider({ children }: { children: React.ReactNode }) {
   const [cards, setCards] = useState<React.ReactNode>(null);
   const chat = useRef<((t: LiveTurn) => void) | null>(null);
 
+  const open = useRef(false);
   const start = useCallback((conversationId: string | null) => {
-    primeLiveAudio();
     setMini(false);
-    setTalk((cur) => cur ?? { conversationId, n: Date.now() });
+    // Already talking: the tap only brings it back to the full screen.
+    if (open.current) return;
+    open.current = true;
+    primeLiveAudio();
+    setTalk({ conversationId, n: Date.now() });
   }, []);
   const attach = useCallback<Api["attach"]>((h) => {
     chat.current = h?.onTurn ?? null;
     setCards(h?.cards ?? null);
   }, []);
   const close = useCallback(() => {
+    open.current = false;
     setTalk(null);
     setMini(false);
   }, []);
 
+  // One value per open / closed: the chat's effect must not re-run on every render here.
+  const active = !!talk;
+  const value = useMemo(() => ({ start, attach, active }), [start, attach, active]);
   return (
-    <Ctx.Provider value={{ start, attach, active: !!talk }}>
+    <Ctx.Provider value={value}>
       {children}
       {talk && (
         <VoiceTalk
