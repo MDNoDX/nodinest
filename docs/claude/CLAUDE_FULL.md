@@ -54,6 +54,10 @@ tests/                 unit/, integration/ (real Postgres), e2e/ (Playwright)
 - Reading start/finish (`learning_records.started_at/completed_at`) carry a precision column
   (year | month | day | time, NULL = time); partial dates are stored as noon UTC. Wire format and
   helpers: `lib/reading-date.ts`. Stats that need days (fastest reads) use only day/time precision.
+- Media dock speed: a tap steps up (files to 3x; YouTube's embed caps at 2x — its available rates end
+  there, checked), holding opens every speed. Size: bigger / smaller and full screen beside close,
+  side edges drag any width (`dock-prefs` `width`). "Watch" on a resource (`media/watch-button.tsx`)
+  plays in the dock; the small button beside it opens YouTube.
 - Media dock (`components/media/media-dock.tsx`, mounted in AppShell): YouTube (postMessage API,
   no external script) or audio/video files keep playing across pages. Alt+K/J/L/T shortcuts;
   Alt+T sends `nn:media-stamp`, which the taqriz editor inserts at the cursor. Shortcuts are
@@ -104,6 +108,14 @@ tests/                 unit/, integration/ (real Postgres), e2e/ (Playwright)
   their answer: never add `router.refresh()` after them (`exec(..., { refresh: false })`).
 - Plans have no prayer times or location (removed on purpose: a wrong time is worse than none).
   The Hijri date is Umm al-Qura + `hijri_offset` (app_settings; the owner's ± on the day card).
+- Live talk lives above the pages (`assistant/live-talk-host.tsx`, `LiveTalkProvider` in AppShell): the
+  chat calls `start()` inside the tap (`primeLiveAudio()` — Safari keeps a later AudioContext asleep) and
+  `attach()`es its onTurn / proposal cards; "Background" turns it into `MiniTalk` (draggable pill above
+  the bottom bar) that keeps talking across pages. show_card is NON_BLOCKING and answered SILENT (else
+  the model reads the question twice); `tidyCardArgs` trims cards instead of refusing them; a turn that
+  speaks of the screen without a card gets one from `/api/ai/live/card {fromText}` (`lib/live-card.ts`
+  `wantsCard`); quiz options are marked by a tap (sent as "I chose: …") or the spoken answer
+  (`matchOption`); one card at a time, it fades when the talk moves on; a quota close shows a big notice.
 - Live talk runs on **Gemini Live** first (`server/ai/live.ts`, `POST /api/ai/live` → a one-use ephemeral
   token, model + system instruction + voice LOCKED in `liveConnectConstraints`; models `LIVE_MODELS`,
   gemini-3.1-flash-live-preview first). The browser (`assistant/voice-talk.tsx` `startLive`) streams the mic

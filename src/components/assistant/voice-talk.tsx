@@ -1142,7 +1142,8 @@ function MiniTalk({
       style={pos ? { left: pos.x, top: pos.y } : undefined}
       className={cn(
         "animate-scale-in fixed z-50 flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0b0b12]/95 p-1.5 pr-2 text-white shadow-2xl backdrop-blur-xl",
-        !pos && "bottom-[calc(var(--bottom-nav,0px)+0.75rem)] left-1/2 -translate-x-1/2",
+        // Centred with margins (not a translate: the entrance animation uses transform).
+        !pos && "inset-x-0 bottom-[calc(var(--bottom-nav,0px)+0.75rem)] mx-auto w-fit",
       )}
     >
       <button
