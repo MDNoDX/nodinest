@@ -6,7 +6,6 @@ import {
   FileText,
   Lock,
   NotebookPen,
-  PlayCircle,
   Quote,
   StickyNote,
   Star,
@@ -18,6 +17,8 @@ import { getOwnBook } from "@/server/own-books";
 import { getResume } from "@/server/resume";
 import type { DockSource } from "@/components/media/media-dock";
 import { PlayInDock } from "@/components/media/play-in-dock";
+import { WatchButton } from "@/components/media/watch-button";
+import { youtubeIdFromUrl } from "@/lib/youtube";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -97,7 +98,9 @@ export default async function ResourcePage({
   const r = d.resource;
   const isMedia = MEDIA_LIKE.includes(r.type);
   const hasText = !isMedia && sources.some((x) => x.status === "ready");
-  const youtube = d.identifiers.find((i) => i.scheme === "youtube")?.value;
+  const youtube =
+    d.identifiers.find((i) => i.scheme === "youtube")?.value ??
+    (r.sourceUrl ? youtubeIdFromUrl(r.sourceUrl) : null);
   // Something to listen to / watch while writing: YouTube, a direct media link
   // or the user's own audio / video attachment.
   const mediaLink = d.links.find((l) => MEDIA_URL_RE.test(l.url))?.url;
@@ -306,12 +309,8 @@ export default async function ResourcePage({
               </p>
             )}
             <div className="mt-5 flex flex-wrap gap-2">
-              {isMedia && r.sourceUrl && (
-                <Button asChild>
-                  <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer nofollow">
-                    <PlayCircle /> <span className="max-sm:sr-only">{t("resource.watch")}</span>
-                  </a>
-                </Button>
+              {isMedia && (r.sourceUrl || playable) && (
+                <WatchButton source={playable} url={r.sourceUrl} />
               )}
               {/* A book with its text on the site: reading comes first. */}
               {hasText && (

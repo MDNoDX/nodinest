@@ -5,7 +5,10 @@ import {
   Keyboard,
   Video,
   Clock,
+  Expand,
   FilePenLine,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -68,8 +71,8 @@ export const useMediaDock = () => useContext(Ctx);
 
 const YT_ORIGIN = "https://www.youtube-nocookie.com";
 const STORE = "nn:dock";
-const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5];
-/** YouTube's own player goes no faster than 2×. */
+const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3];
+/** YouTube's embedded player goes no faster than 2× (its available rates end there; checked). */
 const YT_MAX_RATE = 2;
 const keyOf = (s: DockSource) => (s.kind === "youtube" ? `yt:${s.id}` : `f:${s.src}`);
 
@@ -375,8 +378,67 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
   const apple = useIsApple();
   const kl = (id: ShortcutId) => comboLabel(keys[id], apple);
 
+  // The dock's size: a button switches small ↔ large, its side edges drag to any
+  // width (the video keeps 16:9); remembered on this device.
+  const MIN_W = 300;
+  const LARGE_W = 720;
+  const maxW = () => Math.max(MIN_W, Math.min(1100, window.innerWidth - 16));
+  const width = typeof window !== "undefined" ? Math.min(prefs.width ?? 380, maxW()) : 380;
+  const big = width > 500;
+  const startResize = (side: "left" | "right") => (e: React.PointerEvent) => {
+    const el = box.current;
+    if (!el || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const r = el.getBoundingClientRect();
+    const x0 = e.clientX;
+    let w = r.width;
+    setDragging(true);
+    // Pinned by its top-left while resizing, so the grabbed edge follows the pointer.
+    el.style.left = `${r.left}px`;
+    el.style.top = `${r.top}px`;
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0;
+      w = Math.round(Math.max(MIN_W, Math.min(maxW(), r.width + (side === "right" ? dx : -dx))));
+      el.style.width = `${w}px`;
+      if (side === "left") el.style.left = `${r.right - w}px`;
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      setDragging(false);
+      const box2 = el.getBoundingClientRect();
+      setDockPrefs({ width: w, pos: { x: Math.round(box2.left), y: Math.round(box2.top) } });
+      el.style.width = "";
+      el.style.right = "";
+      el.style.bottom = "";
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const toggleSize = () => {
+    const next = big ? 380 : Math.min(LARGE_W, maxW());
+    // Grow towards the middle of the screen: keep the right edge where it was.
+    const el = box.current;
+    if (el && prefs.pos) {
+      const r = el.getBoundingClientRect();
+      setDockPrefs({ width: next, pos: { x: Math.max(8, r.right - next), y: r.top } });
+    } else setDockPrefs({ width: next });
+  };
+  const videoBox = useRef<HTMLDivElement>(null);
+  const fullscreen = () => {
+    const el = videoBox.current;
+    if (!el) return;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void el.requestFullscreen?.().catch(() => {});
+  };
+
   // Drag the dock anywhere by its grip; the spot is remembered on this device.
-  const clamp = (x: number, y: number, w = 380, h = 140) => ({
+  const clamp = (x: number, y: number, w = width, h = 140) => ({
     x: Math.round(Math.max(8, Math.min(x, window.innerWidth - w - 8))),
     y: Math.round(Math.max(64, Math.min(y, window.innerHeight - h - 8))),
   });
@@ -418,7 +480,7 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const pos =
     prefs.pos && typeof window !== "undefined"
-      ? clamp(prefs.pos.x, prefs.pos.y, Math.min(380, window.innerWidth - 24))
+      ? clamp(prefs.pos.x, prefs.pos.y, Math.min(width, window.innerWidth - 24))
       : null;
   const video = s && (s.kind === "youtube" || s.video);
   const ytSrc =
@@ -437,9 +499,12 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
         <aside
           ref={box}
           aria-label={t("label")}
-          style={pos ? { left: pos.x, top: pos.y } : undefined}
+          style={{
+            ...(pos ? { left: pos.x, top: pos.y } : {}),
+            width: `min(${width}px, calc(100vw - 1rem))`,
+          }}
           className={cn(
-            "border-border bg-surface fixed z-40 w-[min(380px,calc(100vw-1rem))] overflow-hidden rounded-2xl border shadow-xl",
+            "border-border bg-surface fixed z-40 overflow-hidden rounded-2xl border shadow-xl",
             !pos &&
               "right-2 bottom-[calc(var(--bottom-nav,0px)+0.5rem)] sm:right-5 lg:right-[calc(var(--ai-panel,0px)+1.25rem)] lg:bottom-5",
             dragging && "shadow-2xl select-none",
@@ -455,6 +520,31 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
             )}
           >
             <GripHorizontal className="size-4" aria-hidden />
+            {/* Size and full screen sit just left of close (video only, not on phones). */}
+            {video && !mini && (
+              <div className="absolute top-1/2 right-8 flex -translate-y-1/2 items-center gap-0.5 max-sm:hidden">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={toggleSize}
+                  className="text-foreground/70 hover:bg-surface hover:text-foreground grid size-6 place-items-center rounded-full transition-colors"
+                  aria-label={big ? t("smaller") : t("bigger")}
+                  title={big ? t("smaller") : t("bigger")}
+                >
+                  {big ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={fullscreen}
+                  className="text-foreground/70 hover:bg-surface hover:text-foreground grid size-6 place-items-center rounded-full transition-colors"
+                  aria-label={t("fullscreen")}
+                  title={t("fullscreen")}
+                >
+                  <Expand className="size-3.5" />
+                </button>
+              </div>
+            )}
             {/* Close sits in the top-right corner, where every app keeps it. */}
             <button
               type="button"
@@ -467,8 +557,22 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
               <X className="size-4" />
             </button>
           </div>
+          {/* Side edges: drag to make the dock (and its video) any width. */}
+          {["left", "right"].map((side) => (
+            <div
+              key={side}
+              aria-hidden
+              onPointerDown={startResize(side as "left" | "right")}
+              onDoubleClick={() => setDockPrefs({ width: null })}
+              className={cn(
+                "absolute top-7 bottom-0 z-10 w-2 cursor-ew-resize touch-none max-sm:hidden",
+                side === "left" ? "left-0" : "right-0",
+              )}
+            />
+          ))}
           {/* The element stays mounted when minimised, so playback never stops. */}
           <div
+            ref={videoBox}
             className={cn(
               "relative bg-black",
               video ? (mini ? "h-0" : "aspect-video") : "h-0",
@@ -575,6 +679,7 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
                 rate={st.rate}
                 rates={isYt ? RATES.filter((r) => r <= YT_MAX_RATE) : RATES}
                 label={t("speed")}
+                note={isYt ? t("ytMaxSpeed") : null}
                 onPick={setRate}
               />
               <IconBtn label={`${t("stamp")} (${kl("stamp")})`} onClick={stamp}>
@@ -624,27 +729,56 @@ export function MediaDockProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The speed button: a tap opens every speed (0.75× … 2.5×), the current one marked. */
+/**
+ * The speed button: a tap is one step faster (after the fastest it goes back
+ * to 1×); holding it (or a right click) opens every speed to pick one.
+ */
 function SpeedMenu({
   rate,
   rates,
   label,
+  note,
   onPick,
 }: {
   rate: number;
   rates: number[];
   label: string;
+  note: string | null;
   onPick: (r: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const hold = useRef<{ timer: number; opened: boolean }>({ timer: 0, opened: false });
+  const step = () => {
+    const next = rates.find((r) => r > rate + 0.01);
+    onPick(next ?? 1);
+  };
   return (
     <div className="relative ml-auto">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          hold.current.opened = false;
+          hold.current.timer = window.setTimeout(() => {
+            hold.current.opened = true;
+            setOpen(true);
+          }, 450);
+        }}
+        onPointerUp={() => window.clearTimeout(hold.current.timer)}
+        onPointerLeave={() => window.clearTimeout(hold.current.timer)}
+        onClick={() => {
+          // A hold already opened the menu: that press is not also a step.
+          if (hold.current.opened) return;
+          if (open) return setOpen(false);
+          step();
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setOpen(true);
+        }}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className="text-muted hover:text-foreground hover:bg-surface-2 rounded-md px-1.5 py-1 text-xs font-semibold tabular-nums"
+        className="text-muted hover:text-foreground hover:bg-surface-2 min-w-9 touch-manipulation rounded-md px-1.5 py-1 text-xs font-semibold tabular-nums select-none"
         aria-label={label}
         title={label}
       >
@@ -659,31 +793,30 @@ function SpeedMenu({
             className="fixed inset-0 z-10 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <ul
-            role="listbox"
-            aria-label={label}
-            className="border-border bg-surface animate-scale-in absolute right-0 bottom-full z-20 mb-1 grid w-24 grid-cols-2 gap-0.5 rounded-xl border p-1 shadow-xl"
-          >
-            {rates.map((r) => (
-              <li key={r}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={r === rate}
-                  onClick={() => {
-                    onPick(r);
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    "w-full rounded-lg px-1 py-1 text-xs font-semibold tabular-nums",
-                    r === rate ? "bg-primary text-primary-foreground" : "hover:bg-surface-2",
-                  )}
-                >
-                  {r}×
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="border-border bg-surface animate-scale-in absolute right-0 bottom-full z-20 mb-1 w-28 rounded-xl border p-1 shadow-xl">
+            <ul role="listbox" aria-label={label} className="grid grid-cols-2 gap-0.5">
+              {rates.map((r) => (
+                <li key={r}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={r === rate}
+                    onClick={() => {
+                      onPick(r);
+                      setOpen(false);
+                    }}
+                    className={cn(
+                      "w-full rounded-lg px-1 py-1 text-xs font-semibold tabular-nums",
+                      r === rate ? "bg-primary text-primary-foreground" : "hover:bg-surface-2",
+                    )}
+                  >
+                    {r}×
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {note && <p className="text-muted px-1 pt-1 text-[10px] leading-tight">{note}</p>}
+          </div>
         </>
       )}
     </div>

@@ -549,7 +549,8 @@
     "readingReady": "matni tayyor",
     "coverFound": "Muqova topildi",
     "coverNotFound": "Bu havolada rasm topilmadi. Boşqa havola yoki rasm faylini sinab köring.",
-    "coverUrlHint": "Istalgan havola: rasm, dökon sahifasi, Google Rasmlar…"
+    "coverUrlHint": "Istalgan havola: rasm, dökon sahifasi, Google Rasmlar…",
+    "watchOutside": "{site} saytida oçiş"
   },
   "record": {
     "status": "Holati",
@@ -1679,7 +1680,7 @@
     "fwd5": "5 soniya oldinga",
     "play": "Ijro etiş",
     "pause": "Töxtatiş",
-    "speed": "Tezlik",
+    "speed": "Bosing: tezroq · bosib turing: tanlaş",
     "stamp": "Vaqt belgisini qöyiş",
     "stampCopied": "[{label}] nusxa olindi",
     "playingBelow": "Pastdagi pleerda ijro etilmoqda",
@@ -1692,7 +1693,11 @@
     "typePause": "Yozganda töxtasin",
     "typePauseHint": "Yoza boşlasangiz töxtaydi, {s} soniya yozmasangiz özi davom etadi (2 soniya orqadan).",
     "continueFrom": "{time} dan davom ettiriş",
-    "hideVideo": "Videoni yaşiriş"
+    "hideVideo": "Videoni yaşiriş",
+    "ytMaxSpeed": "YouTube 2× dan tez ijro etmaydi; yuklangan audio va video 3× gaça.",
+    "bigger": "Kattaroq",
+    "smaller": "Kiçikroq",
+    "fullscreen": "Töliq ekran"
   },
   "shortcuts": {
     "title": "Klaviatura tugmalari",

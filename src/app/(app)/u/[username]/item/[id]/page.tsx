@@ -1,4 +1,6 @@
 import { ArrowLeft, BookOpenText, ExternalLink } from "lucide-react";
+import { WatchButton } from "@/components/media/watch-button";
+import { youtubeIdFromUrl } from "@/lib/youtube";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -74,16 +76,29 @@ export default async function PublicItemPage({
                 <BookOpenText className="size-4" /> {t("social.readBook")}
               </Link>
             )}
-            {it.sourceUrl && /^https?:\/\//.test(it.sourceUrl) && (
-              <a
-                href={it.sourceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary inline-flex items-center gap-1 text-sm font-medium hover:underline"
-              >
-                <ExternalLink className="size-4" /> {t("social.openSource")}
-              </a>
+            {it.sourceUrl && youtubeIdFromUrl(it.sourceUrl) && (
+              <WatchButton
+                source={{
+                  kind: "youtube",
+                  id: youtubeIdFromUrl(it.sourceUrl)!,
+                  title: it.title,
+                  resourceId: it.resourceId,
+                }}
+                url={it.sourceUrl}
+              />
             )}
+            {it.sourceUrl &&
+              !youtubeIdFromUrl(it.sourceUrl) &&
+              /^https?:\/\//.test(it.sourceUrl) && (
+                <a
+                  href={it.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary inline-flex items-center gap-1 text-sm font-medium hover:underline"
+                >
+                  <ExternalLink className="size-4" /> {t("social.openSource")}
+                </a>
+              )}
           </div>
         </div>
         <div className="border-border w-full border-t px-1 pt-3 sm:basis-full">

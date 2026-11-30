@@ -14,6 +14,8 @@ export type DockPrefs = {
   /** Pause while the user types; resume `resumeAfter` seconds after the last key. */
   typePause: boolean;
   resumeAfter: number;
+  /** The dock's width in px (the video follows at 16:9); null = the default 380. */
+  width: number | null;
 };
 
 const KEY = "nn:dock-prefs";
@@ -24,6 +26,7 @@ const DEFAULTS: DockPrefs = {
   pos: null,
   typePause: true,
   resumeAfter: 2,
+  width: null,
 };
 
 let cache: { raw: string | null; value: DockPrefs } | null = null;

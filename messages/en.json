@@ -549,7 +549,8 @@
     "readingReady": "text ready",
     "coverFound": "Cover found",
     "coverNotFound": "No picture found at this link. Try another link or a file.",
-    "coverUrlHint": "Any link: a picture, a shop page, Google Images…"
+    "coverUrlHint": "Any link: a picture, a shop page, Google Images…",
+    "watchOutside": "Open on {site}"
   },
   "record": {
     "status": "Status",
@@ -1679,7 +1680,7 @@
     "fwd5": "Forward 5 seconds",
     "play": "Play",
     "pause": "Pause",
-    "speed": "Speed",
+    "speed": "Tap: faster · hold: choose",
     "stamp": "Insert time stamp",
     "stampCopied": "[{label}] copied",
     "playingBelow": "Playing in the player below",
@@ -1692,7 +1693,11 @@
     "typePause": "Pause while typing",
     "typePauseHint": "Pauses when you type and resumes {s} s after you stop (2 s back).",
     "continueFrom": "Continue from {time}",
-    "hideVideo": "Hide video"
+    "hideVideo": "Hide video",
+    "ytMaxSpeed": "YouTube plays no faster than 2×; uploaded audio and video go up to 3×.",
+    "bigger": "Bigger",
+    "smaller": "Smaller",
+    "fullscreen": "Full screen"
   },
   "shortcuts": {
     "title": "Keyboard shortcuts",
