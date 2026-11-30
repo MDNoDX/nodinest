@@ -20,7 +20,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   askAssistantAction,
@@ -37,7 +37,7 @@ import { errorText, needsPremium } from "@/lib/error-toast";
 import { uploadMedia } from "@/lib/upload-media";
 import { useFollowBottom } from "@/lib/use-follow-bottom";
 import { VisualCard, type Visual } from "./visual-card";
-import { VoiceTalk } from "./voice-talk";
+import { useLiveTalk, type LiveTurn } from "./live-talk-host";
 
 export type ChatMessage = {
   id: string;
@@ -582,9 +582,60 @@ export function Chat({
   const toEnd = useFollowBottom(box, scroller);
   const picker = useRef<HTMLInputElement>(null);
   const rec = useRecorder();
-  const [talking, setTalking] = useState(false);
+  // The live talk lives above the pages (it can go to the background); this
+  // chat starts it and, while on the screen, gets its turns and shows its cards.
+  const talk = useLiveTalk();
   const [talkCards, setTalkCards] = useState<string[]>([]);
-  const closeTalk = useCallback(() => setTalking(false), []);
+  // Its turns arrive here while this chat is open (state setters only, so a
+  // fresh function each render is fine: the provider calls the latest one).
+  const onTalkTurn = useRef<(turn: LiveTurn) => void>(() => {});
+  useEffect(() => {
+    onTalkTurn.current = (turn: LiveTurn) => {
+      // A card answered by voice changes its state; new ones wait here and in the chat.
+      setActions((s) => {
+        const next = { ...s };
+        for (const a of turn.actions) next[a.id] = { ...next[a.id], ...a };
+        return next;
+      });
+      const fresh = turn.actions.filter((a) => a.status === "proposed").map((a) => a.id);
+      if (fresh.length) setTalkCards(fresh);
+      if (!conversationId) {
+        setConversationId(turn.conversationId);
+        // Not the router: a new address would remount the chat and end the talk.
+        window.history.replaceState(null, "", `/assistant?c=${turn.conversationId}`);
+      }
+      setMessages((m) => [
+        ...m,
+        { id: `v-${Date.now()}`, role: "user", content: turn.heard },
+        {
+          id: `vr-${Date.now()}`,
+          role: "model",
+          content: turn.reply,
+          visuals: turn.visuals,
+          actions: fresh.length ? fresh : undefined,
+        },
+      ]);
+    };
+  });
+  const talkCardsNode = talkCards.some((id) => actions[id]?.status === "proposed") ? (
+    <div className="text-foreground flex flex-col gap-2 text-left">
+      {talkCards
+        .filter((id) => actions[id]?.status === "proposed")
+        .map((id) => (
+          <ProposalCard
+            key={id}
+            action={actions[id]}
+            onChange={(a) => setActions((s) => ({ ...s, [a.id]: a }))}
+          />
+        ))}
+    </div>
+  ) : null;
+  useEffect(() => {
+    if (!talk) return;
+    talk.attach({ onTurn: (t) => onTalkTurn.current(t), cards: talkCardsNode });
+    return () => talk.attach(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [talk, talkCards, actions]);
 
   useEffect(() => {
     toEnd();
@@ -703,58 +754,11 @@ export function Chat({
           {available && (
             <button
               type="button"
-              onClick={() => setTalking(true)}
+              onClick={() => talk?.start(conversationId)}
               className="mx-auto mb-5 flex items-center gap-3 rounded-full bg-gradient-to-r from-orange-500 to-amber-400 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-orange-500/25 transition-transform hover:scale-[1.03]"
             >
               <AudioLines className="size-5" /> {t("voiceTalk")}
             </button>
-          )}
-          {talking && (
-            <VoiceTalk
-              conversationId={conversationId}
-              onClose={closeTalk}
-              cards={
-                talkCards.some((id) => actions[id]?.status === "proposed") ? (
-                  <div className="text-foreground flex flex-col gap-2 text-left">
-                    {talkCards
-                      .filter((id) => actions[id]?.status === "proposed")
-                      .map((id) => (
-                        <ProposalCard
-                          key={id}
-                          action={actions[id]}
-                          onChange={(a) => setActions((s) => ({ ...s, [a.id]: a }))}
-                        />
-                      ))}
-                  </div>
-                ) : null
-              }
-              onTurn={(turn) => {
-                // A card answered by voice changes its state; new ones wait here and in the chat.
-                setActions((s) => {
-                  const next = { ...s };
-                  for (const a of turn.actions) next[a.id] = { ...next[a.id], ...a };
-                  return next;
-                });
-                const fresh = turn.actions.filter((a) => a.status === "proposed").map((a) => a.id);
-                if (fresh.length) setTalkCards(fresh);
-                if (!conversationId) {
-                  setConversationId(turn.conversationId);
-                  // Not the router: a new address would remount the chat and end the talk.
-                  window.history.replaceState(null, "", `/assistant?c=${turn.conversationId}`);
-                }
-                setMessages((m) => [
-                  ...m,
-                  { id: `v-${Date.now()}`, role: "user", content: turn.heard },
-                  {
-                    id: `vr-${Date.now()}`,
-                    role: "model",
-                    content: turn.reply,
-                    visuals: turn.visuals,
-                    actions: fresh.length ? fresh : undefined,
-                  },
-                ]);
-              }}
-            />
           )}
           {!available && (
             <div className="bg-warning-soft text-warning mb-4 rounded-xl p-4 text-sm">

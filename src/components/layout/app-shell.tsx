@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { Logo } from "@/components/brand/logo";
 import { AudiobookProvider } from "@/components/audiobook/engine";
 import { MediaDockProvider } from "@/components/media/media-dock";
+import { LiveTalkProvider } from "@/components/assistant/live-talk-host";
 import { OnboardingTour } from "@/components/onboarding/tour";
 import { AlarmWatcher } from "@/components/roznoma/alarm-watcher";
 import { cn } from "@/lib/cn";
@@ -340,100 +341,102 @@ export function AppShell({
 
   return (
     <MediaDockProvider>
-      <AudiobookProvider>
-        <div className="flex min-h-dvh">
-          <a
-            href="#main"
-            className="bg-surface sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
-          >
-            {tc("skipToContent")}
-          </a>
-          <aside
-            data-shell
-            className={cn(
-              "border-border bg-surface/70 sticky top-0 hidden h-dvh shrink-0 border-r backdrop-blur-xl transition-[width] duration-200 md:block",
-              collapsed ? "w-[64px]" : "w-[248px]",
-            )}
-          >
-            {sidebar(false)}
-          </aside>
-
-          {mobileOpen && (
-            <div
-              className="fixed inset-0 z-40 md:hidden"
-              role="dialog"
-              aria-modal="true"
-              aria-label={t("main")}
+      <LiveTalkProvider>
+        <AudiobookProvider>
+          <div className="flex min-h-dvh">
+            <a
+              href="#main"
+              className="bg-surface sr-only z-50 rounded-md px-3 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
             >
-              <div
-                className="animate-fade-in absolute inset-0 bg-black/40"
-                onClick={() => setMobileOpen(false)}
-              />
-              <div className="border-border bg-surface animate-slide-up absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r shadow-2xl">
-                {sidebar(true)}
-              </div>
-            </div>
-          )}
-
-          {/* --ai-panel: width of a side panel docked at the right edge (taqriz AI). */}
-          <div className="flex min-w-0 flex-1 flex-col lg:pr-[var(--ai-panel,0px)]">
-            <header
+              {tc("skipToContent")}
+            </a>
+            <aside
               data-shell
-              className="border-border bg-background/85 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-3 backdrop-blur sm:px-5"
-            >
-              <button
-                className="text-muted hover:bg-surface-2 relative rounded-md p-2 md:hidden"
-                onClick={() => setMobileOpen(true)}
-                data-tour="nav-more"
-                aria-label={t("openMenu")}
-                aria-expanded={mobileOpen}
-              >
-                <Menu className="size-5" />
-                {pendingSuggestions > 0 && (
-                  <span className="bg-accent absolute top-1.5 right-1.5 size-2 rounded-full" />
-                )}
-              </button>
-              <CommandPalette />
-              <HeaderPlayer className="hidden w-80 max-w-[34vw] lg:flex" />
-              <div className="ml-auto flex items-center gap-1.5">
-                {timerSlot}
-                {/* Phones: the theme is in the avatar menu and Settings (less crowding on top). */}
-                <span className="max-md:hidden">
-                  <ThemeToggle />
-                </span>
-                <span className="max-md:hidden">
-                  <ChatsButton count={chats} />
-                </span>
-                <NotificationBell count={bell} />
-                {/* Phones: the profile is in the bottom bar; theme and sign-out in the menu. */}
-                <span className="max-md:hidden">
-                  <UserMenu user={user} />
-                </span>
-              </div>
-            </header>
-            <div data-shell className="sticky top-14 z-20 px-3 pt-2 empty:hidden lg:hidden">
-              <HeaderPlayer />
-            </div>
-            <main
-              id="main"
               className={cn(
-                "page-enter mx-auto w-full flex-1 px-4 py-6 sm:px-6 sm:py-8",
-                "max-md:pb-[calc(var(--bottom-nav,0px)+1.5rem)]",
-                // Writing pages use the whole width (their panels hug the edges).
-                WIDE_RE.test(pathname) ? "max-w-none" : "max-w-6xl",
+                "border-border bg-surface/70 sticky top-0 hidden h-dvh shrink-0 border-r backdrop-blur-xl transition-[width] duration-200 md:block",
+                collapsed ? "w-[64px]" : "w-[248px]",
               )}
             >
-              {children}
-            </main>
+              {sidebar(false)}
+            </aside>
+
+            {mobileOpen && (
+              <div
+                className="fixed inset-0 z-40 md:hidden"
+                role="dialog"
+                aria-modal="true"
+                aria-label={t("main")}
+              >
+                <div
+                  className="animate-fade-in absolute inset-0 bg-black/40"
+                  onClick={() => setMobileOpen(false)}
+                />
+                <div className="border-border bg-surface animate-slide-up absolute inset-y-0 left-0 w-[280px] max-w-[85vw] border-r shadow-2xl">
+                  {sidebar(true)}
+                </div>
+              </div>
+            )}
+
+            {/* --ai-panel: width of a side panel docked at the right edge (taqriz AI). */}
+            <div className="flex min-w-0 flex-1 flex-col lg:pr-[var(--ai-panel,0px)]">
+              <header
+                data-shell
+                className="border-border bg-background/85 sticky top-0 z-30 flex h-14 items-center gap-2 border-b px-3 backdrop-blur sm:px-5"
+              >
+                <button
+                  className="text-muted hover:bg-surface-2 relative rounded-md p-2 md:hidden"
+                  onClick={() => setMobileOpen(true)}
+                  data-tour="nav-more"
+                  aria-label={t("openMenu")}
+                  aria-expanded={mobileOpen}
+                >
+                  <Menu className="size-5" />
+                  {pendingSuggestions > 0 && (
+                    <span className="bg-accent absolute top-1.5 right-1.5 size-2 rounded-full" />
+                  )}
+                </button>
+                <CommandPalette />
+                <HeaderPlayer className="hidden w-80 max-w-[34vw] lg:flex" />
+                <div className="ml-auto flex items-center gap-1.5">
+                  {timerSlot}
+                  {/* Phones: the theme is in the avatar menu and Settings (less crowding on top). */}
+                  <span className="max-md:hidden">
+                    <ThemeToggle />
+                  </span>
+                  <span className="max-md:hidden">
+                    <ChatsButton count={chats} />
+                  </span>
+                  <NotificationBell count={bell} />
+                  {/* Phones: the profile is in the bottom bar; theme and sign-out in the menu. */}
+                  <span className="max-md:hidden">
+                    <UserMenu user={user} />
+                  </span>
+                </div>
+              </header>
+              <div data-shell className="sticky top-14 z-20 px-3 pt-2 empty:hidden lg:hidden">
+                <HeaderPlayer />
+              </div>
+              <main
+                id="main"
+                className={cn(
+                  "page-enter mx-auto w-full flex-1 px-4 py-6 sm:px-6 sm:py-8",
+                  "max-md:pb-[calc(var(--bottom-nav,0px)+1.5rem)]",
+                  // Writing pages use the whole width (their panels hug the edges).
+                  WIDE_RE.test(pathname) ? "max-w-none" : "max-w-6xl",
+                )}
+              >
+                {children}
+              </main>
+            </div>
+            {!immersive && <BottomNav pathname={pathname} items={phoneItems} chats={chats} />}
+            <OnboardingTour aiLimit={aiDailyLimit} />
+            {alarms.on && <AlarmWatcher sound={alarms.sound} />}
+            <OutboxSync />
+            <UploadTray />
+            <InstallBanner />
           </div>
-          {!immersive && <BottomNav pathname={pathname} items={phoneItems} chats={chats} />}
-          <OnboardingTour aiLimit={aiDailyLimit} />
-          {alarms.on && <AlarmWatcher sound={alarms.sound} />}
-          <OutboxSync />
-          <UploadTray />
-          <InstallBanner />
-        </div>
-      </AudiobookProvider>
+        </AudiobookProvider>
+      </LiveTalkProvider>
     </MediaDockProvider>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
-import { Mic, MicOff, X } from "lucide-react";
+import { ChevronDown, Maximize2, Mic, MicOff, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { VisualCard, type Visual } from "./visual-card";
 import { VoiceOrb, type OrbState } from "./voice-orb";
-import { wantsCard } from "@/lib/live-card";
+import { matchOption, wantsCard } from "@/lib/live-card";
 
 /** A card from the talk: confirmed by a button here, or by saying yes / no. */
 export type TurnAction = {
@@ -33,16 +33,6 @@ type Event =
   | { t: "error"; code: string };
 
 /** The browser's own recogniser, only for the words shown while you speak. */
-type Live = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-};
-const LIVE_LANG: Record<string, string> = { ru: "ru-RU", en: "en-US" };
 
 /** Loudness 0…1 of an analyser (RMS of the waveform). */
 function rms(a: AnalyserNode | null, buf: Uint8Array<ArrayBuffer>) {
@@ -91,7 +81,16 @@ function toPcm16(chunks: Float32Array[], rate: number) {
 type LiveSession = {
   sendRealtimeInput: (p: { audio: { data: string; mimeType: string } }) => void;
   sendToolResponse: (p: {
-    functionResponses: { id?: string; name?: string; response: Record<string, unknown> }[];
+    functionResponses: {
+      id?: string;
+      name?: string;
+      response: Record<string, unknown>;
+      scheduling?: string;
+    }[];
+  }) => void;
+  sendClientContent: (p: {
+    turns: { role: string; parts: { text: string }[] }[];
+    turnComplete: boolean;
   }) => void;
   close: () => void;
 };
@@ -112,11 +111,15 @@ function CardFrame({
   leaving,
   onClose,
   label,
+  picked,
+  onPick,
 }: {
   v: Visual;
   leaving: boolean;
   onClose: () => void;
   label: string;
+  picked: number | null;
+  onPick: (i: number) => void;
 }) {
   return (
     <div
@@ -125,7 +128,7 @@ function CardFrame({
         leaving && "translate-y-2 scale-95 opacity-0",
       )}
     >
-      <VisualCard v={v} floating />
+      <VisualCard v={v} floating picked={picked} onPick={onPick} />
       <button
         type="button"
         onClick={onClose}
@@ -138,11 +141,31 @@ function CardFrame({
   );
 }
 
+/**
+ * The audio of a live talk must start inside the tap that opens it: Safari
+ * (and the Mac / phone apps) keep an AudioContext made later asleep, so the
+ * microphone would send silence until another tap. The button that opens the
+ * talk calls this; the talk then takes this context.
+ */
+let primed: AudioContext | null = null;
+export function primeLiveAudio() {
+  try {
+    primed?.close().catch(() => {});
+    primed = new AudioContext();
+    void primed.resume().catch(() => {});
+  } catch {
+    primed = null;
+  }
+}
+
 export function VoiceTalk({
   conversationId,
   onTurn,
   onClose,
   cards: actionCards,
+  minimized = false,
+  onMinimize,
+  onRestore,
 }: {
   conversationId: string | null;
   onTurn: (t: {
@@ -155,24 +178,32 @@ export function VoiceTalk({
   onClose: () => void;
   /** Cards waiting for the user, drawn by the chat (the same buttons as there). */
   cards?: React.ReactNode;
+  /** In the background: a small player at the bottom while the person uses the site. */
+  minimized?: boolean;
+  onMinimize?: () => void;
+  onRestore?: () => void;
 }) {
   const t = useTranslations("assistant");
   const te = useTranslations("errors");
   const [state, setState] = useState<OrbState>("idle");
   const [muted, setMuted] = useState(false);
-  // What was heard / said goes into the chat (onTurn); the talk itself shows only the animation.
-  const [, setCaption] = useState<{ heard: string; reply: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cards, setCards] = useState<Visual[]>([]);
   /** The card is fading out (then it is gone). */
   const [leaving, setLeaving] = useState(false);
+  /** The browser kept the audio asleep: one tap anywhere starts it. */
+  const [asleep, setAsleep] = useState(false);
+  /** The option picked on the quiz card on the screen (by a tap or by voice). */
+  const [quizPick, setQuizPick] = useState<number | null>(null);
+  /** The talk's own limit / quota message (shown big, not as a small error). */
+  const [limit, setLimit] = useState<string | null>(null);
   // One voice for everyone: a calm male voice.
   const voice = "male" as const;
 
   // The parent re-renders on every turn; none of that may restart the audio.
-  const cb = useRef({ onTurn, onClose, t, te });
+  const cb = useRef({ onTurn, onClose, t, te, minimized });
   useEffect(() => {
-    cb.current = { onTurn, onClose, t, te };
+    cb.current = { onTurn, onClose, t, te, minimized };
   });
 
   const r = useRef({
@@ -181,7 +212,6 @@ export function VoiceTalk({
     mic: null as AnalyserNode | null,
     out: null as AnalyserNode | null,
     rec: null as MediaRecorder | null,
-    live: null as Live | null,
     /** Which answer is current: speaking over one moves this on. */
     turn: 0,
     abort: null as AbortController | null,
@@ -215,6 +245,8 @@ export function VoiceTalk({
     /** Answers since the card came that did not need it (one → it goes). */
     cardAge: 0,
     hideTimer: 0,
+    /** The quiz on the screen already has its answer (by tap or by voice). */
+    quizPicked: false,
     /** Live sessions re-opened in a row after Google closed one. */
     liveRetries: 0,
     /** Starts a new live session (set once startLive exists). */
@@ -233,6 +265,8 @@ export function VoiceTalk({
     x.cardGen++;
     x.cardAge = 0;
     window.clearTimeout(x.hideTimer);
+    x.quizPicked = false;
+    setQuizPick(null);
     setLeaving(false);
     setCards([card]);
   }, []);
@@ -335,7 +369,10 @@ export function VoiceTalk({
         const src = ctx.createBufferSource();
         src.buffer = buf;
         src.connect(x.out);
-        const at = Math.max(ctx.currentTime + 0.03, x.nextAt);
+        // A new run of speech starts a little ahead, so a late network piece
+        // does not leave a gap (the voice "freezing"); later pieces follow on.
+        const fresh = x.nextAt < ctx.currentTime + 0.01;
+        const at = fresh ? ctx.currentTime + 0.15 : x.nextAt;
         src.start(at);
         x.nextAt = at + buf.duration;
         x.sources.add(src);
@@ -404,7 +441,11 @@ export function VoiceTalk({
       if (x.closed || turn !== x.turn) return;
       const fail = (code?: string) => {
         const { t: tt, te: tte } = cb.current;
-        setError(code && tte.has(code) ? tte(code) : tt("voiceFailed"));
+        const text = code && tte.has(code) ? tte(code) : tt("voiceFailed");
+        // A limit is said big (and listening stops); other failures stay small.
+        if (code === "RATE_LIMITED" || code === "AI_QUOTA" || code === "PREMIUM_REQUIRED")
+          setLimit(text);
+        else setError(text);
         setState("idle");
       };
       if (!res?.ok || !res.body) {
@@ -421,14 +462,12 @@ export function VoiceTalk({
       const handle = (e: Event) => {
         if (e.t === "heard") {
           heard = e.heard;
-          setCaption({ heard, reply });
         } else if (e.t === "conv") x.conv = e.conversationId;
         else if (e.t === "visual") {
           // Shown while the answer is spoken; a new one replaces the old.
           showCard(e.visual);
         } else if (e.t === "text") {
           reply += e.piece;
-          setCaption({ heard, reply });
         } else if (e.t === "audio") {
           spoken = true;
           play(e.audio, turn);
@@ -438,7 +477,6 @@ export function VoiceTalk({
         } else if (e.t === "done") {
           reply = e.reply;
           x.conv = e.conversationId ?? x.conv;
-          setCaption({ heard, reply });
           if (e.visuals.length) showCard(e.visuals[e.visuals.length - 1]);
           else afterAnswer(false, false);
           finish(e.visuals, e.actions ?? []);
@@ -505,27 +543,6 @@ export function VoiceTalk({
     x.rec = rec;
     const chunks: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    // Words on screen while you speak (desktop Chrome; the phone's mic allows one user).
-    const Rec = (window as unknown as { webkitSpeechRecognition?: new () => Live })
-      .webkitSpeechRecognition;
-    if (Rec && !("ontouchstart" in window)) {
-      try {
-        const live = new Rec();
-        const lang = document.documentElement.lang;
-        live.lang = LIVE_LANG[lang] ?? "uz-UZ";
-        live.continuous = true;
-        live.interimResults = true;
-        live.onerror = () => {};
-        live.onresult = (e) => {
-          const heard = Array.from(e.results, (v) => v[0]?.transcript ?? "").join(" ");
-          setCaption({ heard, reply: "" });
-        };
-        live.start();
-        x.live = live;
-      } catch {
-        x.live = null;
-      }
-    }
     let loudMs = 0;
     let quietSince = 0;
     let floor = 1;
@@ -547,12 +564,6 @@ export function VoiceTalk({
     }, STEP);
     rec.onstop = () => {
       window.clearInterval(watch);
-      try {
-        x.live?.stop();
-      } catch {
-        /* already stopped */
-      }
-      x.live = null;
       if (x.closed) return;
       if (x.muted) return setState("idle");
       if (loudMs < SPEECH_MIN_MS) return void x.listen?.();
@@ -577,8 +588,8 @@ export function VoiceTalk({
     if (!res?.ok) {
       const code = ((await res?.json().catch(() => ({}))) as { error?: string })?.error;
       // A plan limit is the same for both ways: say it instead of trying the other.
-      if (code === "PREMIUM_REQUIRED" || code === "RATE_LIMITED") {
-        setError(cb.current.te.has(code) ? cb.current.te(code) : cb.current.t("voiceFailed"));
+      if (code === "PREMIUM_REQUIRED" || code === "RATE_LIMITED" || code === "AI_QUOTA") {
+        setLimit(cb.current.te.has(code) ? cb.current.te(code) : cb.current.t("talkLimit"));
         setState("idle");
         return true;
       }
@@ -588,7 +599,7 @@ export function VoiceTalk({
     if (x.closed) return true;
     let opened = false;
     try {
-      const { GoogleGenAI, Modality } = await import("@google/genai");
+      const { GoogleGenAI, Modality, FunctionResponseScheduling } = await import("@google/genai");
       const ai = new GoogleGenAI({ apiKey: token, httpOptions: { apiVersion: "v1alpha" } });
       const saveTurn = () => {
         const heard = x.heard.trim();
@@ -665,8 +676,16 @@ export function VoiceTalk({
             if (sc?.inputTranscription?.text) {
               if (x.reply) saveTurn(); // a new question after an answer
               x.heard += sc.inputTranscription.text;
-              setCaption({ heard: x.heard, reply: "" });
               if (r.current.state !== "speaking") setState("listening");
+              // A spoken answer to the quiz on the screen marks its option at once.
+              const quiz = x.shown?.quiz;
+              if (quiz && !x.quizPicked) {
+                const i = matchOption(x.heard, quiz.options);
+                if (i >= 0) {
+                  x.quizPicked = true;
+                  setQuizPick(i);
+                }
+              }
             }
             for (const part of sc?.modelTurn?.parts ?? []) {
               const d = part.inlineData;
@@ -676,7 +695,6 @@ export function VoiceTalk({
             }
             if (sc?.outputTranscription?.text) {
               x.reply += sc.outputTranscription.text;
-              setCaption({ heard: x.heard, reply: x.reply });
             }
             if (sc?.turnComplete) {
               x.liveRetries = 0;
@@ -699,8 +717,16 @@ export function VoiceTalk({
             }
             for (const call of m.toolCall?.functionCalls ?? []) {
               // Answered at once, so the voice goes on; the card is drawn when it comes.
+              // SILENT: the card's answer must not make the voice say it all again.
               x.live2?.sendToolResponse({
-                functionResponses: [{ id: call.id, name: call.name, response: { shown: true } }],
+                functionResponses: [
+                  {
+                    id: call.id,
+                    name: call.name,
+                    response: { shown: true },
+                    scheduling: FunctionResponseScheduling.SILENT,
+                  },
+                ],
               });
               if (call.name === "show_card") x.cardThisTurn = true;
               if (call.name === "show_card")
@@ -718,8 +744,21 @@ export function VoiceTalk({
             }
           },
           onerror: () => {},
-          onclose: () => {
+          onclose: (ev?: { reason?: string }) => {
             const was = x.live2;
+            // Google ended it for a quota / limit: say so plainly, do not retry.
+            if (/quota|exhaust|limit|resource|billing|429/i.test(ev?.reason ?? "")) {
+              x.live2 = null;
+              x.tap?.disconnect();
+              x.tap = null;
+              if (!x.closed) {
+                saveTurn();
+                stopAudio();
+                setState("idle");
+                setLimit(cb.current.t("talkLimit"));
+              }
+              return;
+            }
             x.live2 = null;
             x.tap?.disconnect();
             x.tap = null;
@@ -751,6 +790,10 @@ export function VoiceTalk({
       x.tap = tap;
       const src = x.ctx.createMediaStreamSource(x.stream);
       src.connect(tap);
+      // A silent path to the speakers: some browsers run a node only when its output is pulled.
+      const hushed = x.ctx.createGain();
+      hushed.gain.value = 0;
+      tap.connect(hushed).connect(x.ctx.destination);
       const rate = x.ctx.sampleRate;
       let pending: Float32Array[] = [];
       let have = 0;
@@ -792,9 +835,12 @@ export function VoiceTalk({
         });
         if (x.closed) return stream.getTracks().forEach((tr) => tr.stop());
         x.stream = stream;
-        const ctx = new AudioContext();
+        const ctx = primed ?? new AudioContext();
+        primed = null;
         x.ctx = ctx;
         await ctx.resume().catch(() => {});
+        // Still asleep (no tap reached it): the next tap anywhere wakes it.
+        if (ctx.state !== "running") setAsleep(true);
         const an = ctx.createAnalyser();
         an.fftSize = 1024;
         ctx.createMediaStreamSource(stream).connect(an);
@@ -808,10 +854,19 @@ export function VoiceTalk({
         setError(cb.current.t("micDenied"));
       }
     })();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && cb.current.onClose();
+    // Escape closes the full-screen talk (not the small one in the background).
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !cb.current.minimized && cb.current.onClose();
+    // Any tap wakes audio the browser kept asleep.
+    const wake = () => {
+      const c = x.ctx;
+      if (c && c.state !== "running") void c.resume().then(() => setAsleep(c.state !== "running"));
+    };
+    window.addEventListener("pointerdown", wake, true);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", wake, true);
       x.closed = true;
       try {
         x.live2?.close();
@@ -847,6 +902,24 @@ export function VoiceTalk({
     toggleMute();
   };
 
+  /** A tap on a quiz option: marked at once, and the live voice hears the choice. */
+  const pickOption = (i: number) => {
+    const x = r.current;
+    const quiz = x.shown?.quiz;
+    if (!quiz || x.quizPicked) return;
+    x.quizPicked = true;
+    setQuizPick(i);
+    const letter = String.fromCharCode(65 + i);
+    try {
+      x.live2?.sendClientContent({
+        turns: [{ role: "user", parts: [{ text: `I chose: ${letter}) ${quiz.options[i]}` }] }],
+        turnComplete: true,
+      });
+    } catch {
+      /* the session is closing */
+    }
+  };
+
   const status =
     state === "listening"
       ? t("talkListening")
@@ -858,6 +931,37 @@ export function VoiceTalk({
             ? t("talkPaused")
             : t("talkListening");
 
+  const card = cards[0] && (
+    <CardFrame
+      key={cardKey(cards[0])}
+      v={cards[0]}
+      leaving={leaving}
+      onClose={() => hideCard()}
+      label={t("cardClose")}
+      picked={quizPick}
+      onPick={pickOption}
+    />
+  );
+
+  if (minimized)
+    return (
+      <MiniTalk
+        state={state}
+        level={level}
+        muted={muted}
+        hasCard={!!cards[0]}
+        labels={{
+          restore: t("talkRestore"),
+          end: t("talkEnd"),
+          mic: muted ? t("micOn") : t("micOff"),
+          status,
+        }}
+        onMic={toggleMute}
+        onRestore={() => onRestore?.()}
+        onClose={onClose}
+      />
+    );
+
   return (
     <div
       className="fixed inset-0 z-[60] flex flex-col items-center bg-[#07070b] text-white"
@@ -865,7 +969,21 @@ export function VoiceTalk({
       aria-modal="true"
       aria-label={t("voiceTalk")}
     >
-      <div className="flex w-full items-center justify-end px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+      <div className="flex w-full items-center justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
+        {onMinimize ? (
+          <button
+            type="button"
+            onClick={onMinimize}
+            className="flex h-12 touch-manipulation items-center gap-2 rounded-full bg-white/10 px-4 text-sm text-white/85 hover:bg-white/20"
+            aria-label={t("talkMinimize")}
+            title={t("talkMinimize")}
+          >
+            <ChevronDown className="size-5" />
+            <span className="max-sm:sr-only">{t("talkMinimize")}</span>
+          </button>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -893,29 +1011,31 @@ export function VoiceTalk({
         {status}
       </p>
 
-      {cards[0] && (
+      {/* The browser kept the sound asleep: one tap starts the talk. */}
+      {asleep && !limit && (
+        <button
+          type="button"
+          onClick={() => {
+            void r.current.ctx?.resume().then(() => setAsleep(false));
+          }}
+          className="absolute inset-0 z-20 grid place-items-center bg-black/40 backdrop-blur-[2px]"
+        >
+          <span className="animate-scale-in flex flex-col items-center gap-3 rounded-3xl bg-white/10 px-8 py-6 text-white">
+            <Mic className="size-10" />
+            <span className="text-base font-semibold">{t("talkTapToStart")}</span>
+          </span>
+        </button>
+      )}
+
+      {card && (
         // One card at a time: a new one takes the old one's place.
         <div className="dark absolute top-20 right-4 z-10 hidden w-96 max-w-[40vw] lg:block">
-          <CardFrame
-            key={cardKey(cards[0])}
-            v={cards[0]}
-            leaving={leaving}
-            onClose={() => hideCard()}
-            label={t("cardClose")}
-          />
+          {card}
         </div>
       )}
       <div className="flex w-full max-w-xl flex-col items-center gap-3 px-6 pb-[max(2rem,env(safe-area-inset-bottom))] text-center">
-        {cards[0] && (
-          <div className="max-h-[45vh] w-full overflow-y-auto text-left lg:hidden">
-            <CardFrame
-              key={cardKey(cards[0])}
-              v={cards[0]}
-              leaving={leaving}
-              onClose={() => hideCard()}
-              label={t("cardClose")}
-            />
-          </div>
+        {card && (
+          <div className="max-h-[45vh] w-full overflow-y-auto text-left lg:hidden">{card}</div>
         )}
         {actionCards && (
           <div className="animate-scale-in flex max-h-[45vh] w-full flex-col gap-2 overflow-y-auto text-left">
@@ -923,21 +1043,150 @@ export function VoiceTalk({
             <p className="text-xs text-white/60">{t("sayYesNo")}</p>
           </div>
         )}
-        {error && <p className="text-sm text-red-300">{error}</p>}
+        {limit && (
+          <div
+            role="alert"
+            className="animate-scale-in w-full rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4 text-left"
+          >
+            <p className="font-semibold text-amber-200">{t("talkLimitTitle")}</p>
+            <p className="mt-1 text-sm text-white/85">{limit}</p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-semibold text-black"
+            >
+              {t("talkToChat")}
+            </button>
+          </div>
+        )}
+        {error && !limit && <p className="text-sm text-red-300">{error}</p>}
         {/* The microphone: on = it hears you and answers; off = your voice does not reach it. */}
-        <button
-          type="button"
-          onClick={toggleMute}
-          className={cn(
-            "mt-1 grid size-16 touch-manipulation place-items-center rounded-full transition-colors",
-            muted ? "bg-white text-black" : "bg-white/12 text-white hover:bg-white/20",
-          )}
-          aria-label={muted ? t("micOn") : t("micOff")}
-          aria-pressed={!muted}
-        >
-          {muted ? <MicOff className="size-7" /> : <Mic className="size-7" />}
-        </button>
+        {!limit && (
+          <button
+            type="button"
+            onClick={toggleMute}
+            className={cn(
+              "mt-1 grid size-16 touch-manipulation place-items-center rounded-full transition-colors",
+              muted ? "bg-white text-black" : "bg-white/12 text-white hover:bg-white/20",
+            )}
+            aria-label={muted ? t("micOn") : t("micOff")}
+            aria-pressed={!muted}
+          >
+            {muted ? <MicOff className="size-7" /> : <Mic className="size-7" />}
+          </button>
+        )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The talk in the background: a small player at the bottom of every page (the
+ * talk goes on), with the microphone, a way back to the full screen and close.
+ * Its grip drags it anywhere, like the media player.
+ */
+function MiniTalk({
+  state,
+  level,
+  muted,
+  hasCard,
+  labels,
+  onMic,
+  onRestore,
+  onClose,
+}: {
+  state: OrbState;
+  level: () => number;
+  muted: boolean;
+  hasCard: boolean;
+  labels: { restore: string; end: string; mic: string; status: string };
+  onMic: () => void;
+  onRestore: () => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const drag = (e: React.PointerEvent) => {
+    const el = box.current;
+    if (!el || e.button !== 0) return;
+    const r0 = el.getBoundingClientRect();
+    const dx = e.clientX - r0.left;
+    const dy = e.clientY - r0.top;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      moved = true;
+      setPos({
+        x: Math.max(8, Math.min(ev.clientX - dx, window.innerWidth - r0.width - 8)),
+        y: Math.max(8, Math.min(ev.clientY - dy, window.innerHeight - r0.height - 8)),
+      });
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      // A tap (no drag) on the orb opens the full screen again.
+      if (!moved) onRestore();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  return (
+    <div
+      ref={box}
+      role="region"
+      aria-label={labels.status}
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      className={cn(
+        "animate-scale-in fixed z-50 flex items-center gap-1.5 rounded-full border border-white/10 bg-[#0b0b12]/95 p-1.5 pr-2 text-white shadow-2xl backdrop-blur-xl",
+        !pos && "bottom-[calc(var(--bottom-nav,0px)+0.75rem)] left-1/2 -translate-x-1/2",
+      )}
+    >
+      <button
+        type="button"
+        onPointerDown={drag}
+        className="relative size-12 shrink-0 cursor-grab touch-none rounded-full active:cursor-grabbing"
+        aria-label={labels.restore}
+        title={labels.restore}
+      >
+        <VoiceOrb state={state} level={level} className={cn("size-full", muted && "opacity-40")} />
+        {hasCard && (
+          <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full bg-amber-400 ring-2 ring-[#0b0b12]" />
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={onMic}
+        className={cn(
+          "grid size-10 touch-manipulation place-items-center rounded-full transition-colors",
+          muted ? "bg-white text-black" : "bg-white/12 hover:bg-white/20",
+        )}
+        aria-label={labels.mic}
+        aria-pressed={!muted}
+      >
+        {muted ? <MicOff className="size-5" /> : <Mic className="size-5" />}
+      </button>
+      <button
+        type="button"
+        onClick={onRestore}
+        className="grid size-10 touch-manipulation place-items-center rounded-full bg-white/12 hover:bg-white/20"
+        aria-label={labels.restore}
+        title={labels.restore}
+      >
+        <Maximize2 className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="grid size-10 touch-manipulation place-items-center rounded-full bg-red-500/90 hover:bg-red-500"
+        aria-label={labels.end}
+        title={labels.end}
+      >
+        <X className="size-5" />
+      </button>
     </div>
   );
 }

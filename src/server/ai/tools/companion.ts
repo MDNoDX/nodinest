@@ -13,6 +13,70 @@ import { findPerson, grantPremium } from "../../premium";
 import { hitRateLimit } from "../../rate-limit";
 import { arr, def, int, obj, str } from "./helpers";
 
+/**
+ * A card as a model writes it is often a little off (a step too many, a long
+ * line, an empty field, "2" for an index): trimmed to fit instead of the whole
+ * card being refused, so the screen never stays empty.
+ */
+export function tidyCardArgs(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const a = raw as Record<string, unknown>;
+  const text = (v: unknown, max: number) =>
+    typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "";
+  const list = <T>(v: unknown, max: number, map: (x: unknown) => T | null): T[] | undefined => {
+    if (!Array.isArray(v)) return undefined;
+    const out = v
+      .map(map)
+      .filter((x): x is T => x !== null)
+      .slice(0, max);
+    return out.length ? out : undefined;
+  };
+  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+  const out: Record<string, unknown> = { title: text(a.title, 120) || "…" };
+  out.points = list(a.points, 6, (x) => text(x, 200) || null);
+  out.chart = list(a.chart, 8, (x) => {
+    const c = obj(x);
+    const value = Number(c.value);
+    return text(c.label, 40) && Number.isFinite(value) ? { label: text(c.label, 40), value } : null;
+  });
+  const q = obj(a.quiz);
+  const options = list(q.options, 5, (x) => text(x, 160) || null);
+  if (text(q.question, 300) && options && options.length >= 2) {
+    const answer = Math.round(Number(q.answer));
+    out.quiz = {
+      question: text(q.question, 300),
+      options,
+      answer: Number.isFinite(answer) ? Math.min(Math.max(answer, 0), options.length - 1) : 0,
+    };
+  }
+  out.steps = list(a.steps, 6, (x) => {
+    const st = typeof x === "string" ? { title: x } : obj(x);
+    const title = text(st.title, 80);
+    return title ? { title, ...(text(st.text, 200) ? { text: text(st.text, 200) } : {}) } : null;
+  });
+  out.timeline = list(a.timeline, 8, (x) => {
+    const e = obj(x);
+    return text(e.when, 40) && text(e.what, 160)
+      ? { when: text(e.when, 40), what: text(e.what, 160) }
+      : null;
+  });
+  const c = obj(a.compare);
+  const rows = list(c.rows, 6, (x) => {
+    const r = obj(x);
+    return text(r.left, 160) && text(r.right, 160)
+      ? {
+          ...(text(r.label, 60) ? { label: text(r.label, 60) } : {}),
+          left: text(r.left, 160),
+          right: text(r.right, 160),
+        }
+      : null;
+  });
+  if (text(c.left, 60) && text(c.right, 60) && rows)
+    out.compare = { left: text(c.left, 60), right: text(c.right, 60), rows };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
 export const companionTools = {
   show_card: def({
     perm: "read_library",
@@ -69,55 +133,58 @@ export const companionTools = {
       },
       ["title"],
     ),
-    args: z.object({
-      title: z.string().trim().min(1).max(120),
-      points: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
-      chart: z
-        .array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().finite() }))
-        .max(8)
-        .optional(),
-      quiz: z
-        .object({
-          question: z.string().trim().min(1).max(300),
-          options: z.array(z.string().trim().min(1).max(160)).min(2).max(5),
-          answer: z.number().int().min(0).max(4),
-        })
-        .optional(),
-      steps: z
-        .array(
-          z.object({
-            title: z.string().trim().min(1).max(80),
-            text: z.string().trim().max(200).optional(),
-          }),
-        )
-        .max(6)
-        .optional(),
-      timeline: z
-        .array(
-          z.object({
-            when: z.string().trim().min(1).max(40),
-            what: z.string().trim().min(1).max(160),
-          }),
-        )
-        .max(8)
-        .optional(),
-      compare: z
-        .object({
-          left: z.string().trim().min(1).max(60),
-          right: z.string().trim().min(1).max(60),
-          rows: z
-            .array(
-              z.object({
-                label: z.string().trim().max(60).optional(),
-                left: z.string().trim().min(1).max(160),
-                right: z.string().trim().min(1).max(160),
-              }),
-            )
-            .min(1)
-            .max(6),
-        })
-        .optional(),
-    }),
+    args: z.preprocess(
+      tidyCardArgs,
+      z.object({
+        title: z.string().trim().min(1).max(120),
+        points: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+        chart: z
+          .array(z.object({ label: z.string().trim().min(1).max(40), value: z.number().finite() }))
+          .max(8)
+          .optional(),
+        quiz: z
+          .object({
+            question: z.string().trim().min(1).max(300),
+            options: z.array(z.string().trim().min(1).max(160)).min(2).max(5),
+            answer: z.number().int().min(0).max(4),
+          })
+          .optional(),
+        steps: z
+          .array(
+            z.object({
+              title: z.string().trim().min(1).max(80),
+              text: z.string().trim().max(200).optional(),
+            }),
+          )
+          .max(6)
+          .optional(),
+        timeline: z
+          .array(
+            z.object({
+              when: z.string().trim().min(1).max(40),
+              what: z.string().trim().min(1).max(160),
+            }),
+          )
+          .max(8)
+          .optional(),
+        compare: z
+          .object({
+            left: z.string().trim().min(1).max(60),
+            right: z.string().trim().min(1).max(60),
+            rows: z
+              .array(
+                z.object({
+                  label: z.string().trim().max(60).optional(),
+                  left: z.string().trim().min(1).max(160),
+                  right: z.string().trim().min(1).max(160),
+                }),
+              )
+              .min(1)
+              .max(6),
+          })
+          .optional(),
+      }),
+    ),
     run: async (_ctx, a) => ({ shown: true, card: a }),
   }),
   flag_to_owner: def({

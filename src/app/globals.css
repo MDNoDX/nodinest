@@ -638,6 +638,17 @@ select:not([multiple])::-ms-expand {
 .visual-card {
   animation: visual-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* Items of a card come one after another (delay set per item). */
+.visual-item {
+  animation: visual-item 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes visual-item {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(3px);
+  }
+}
 .visual-bar {
   animation: bar-grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
   transform-origin: left;
@@ -668,6 +679,7 @@ select:not([multiple])::-ms-expand {
 }
 @media (prefers-reduced-motion: reduce) {
   .visual-card,
+  .visual-item,
   .visual-bar,
   .visual-pulse {
     animation: none;

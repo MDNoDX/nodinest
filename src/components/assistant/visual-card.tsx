@@ -144,8 +144,20 @@ function Compare({ c }: { c: NonNullable<Visual["compare"]> }) {
 }
 
 /** A card the AI shows beside its words: points, a chart, a quiz, steps, a timeline or a comparison. */
-export function VisualCard({ v, floating }: { v: Visual; floating?: boolean }) {
-  const [picked, setPicked] = useState<number | null>(null);
+export function VisualCard({
+  v,
+  floating,
+  picked: given,
+  onPick,
+}: {
+  v: Visual;
+  floating?: boolean;
+  /** The chosen option when someone else knows it (the live talk: a tap or the voice). */
+  picked?: number | null;
+  onPick?: (i: number) => void;
+}) {
+  const [own, setOwn] = useState<number | null>(null);
+  const picked = given !== undefined ? given : own;
   const max = Math.max(1, ...(v.chart ?? []).map((c) => Math.abs(c.value)));
   return (
     <section
@@ -160,7 +172,11 @@ export function VisualCard({ v, floating }: { v: Visual; floating?: boolean }) {
       {v.points && (
         <ul className="flex flex-col gap-1.5">
           {v.points.map((p, i) => (
-            <li key={i} className="flex gap-2" style={{ animationDelay: `${i * 80}ms` }}>
+            <li
+              key={i}
+              className="visual-item flex gap-2"
+              style={{ animationDelay: `${150 + i * 260}ms` }}
+            >
               <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[var(--c-amber)]" />
               {p}
             </li>
@@ -169,8 +185,12 @@ export function VisualCard({ v, floating }: { v: Visual; floating?: boolean }) {
       )}
       {v.chart && (
         <ul className="flex flex-col gap-1.5" aria-label={v.title}>
-          {v.chart.map((c) => (
-            <li key={c.label}>
+          {v.chart.map((c, i) => (
+            <li
+              key={c.label}
+              className="visual-item"
+              style={{ animationDelay: `${150 + i * 180}ms` }}
+            >
               <div className="flex justify-between gap-2 text-xs">
                 <span className="truncate">{c.label}</span>
                 <span className="tabular-nums opacity-80">{c.value}</span>
@@ -190,23 +210,32 @@ export function VisualCard({ v, floating }: { v: Visual; floating?: boolean }) {
       {v.compare && v.compare.rows.length > 0 && <Compare c={v.compare} />}
       {v.quiz && (
         <div>
-          <p className="mb-2 font-medium">{v.quiz.question}</p>
+          <p className="visual-item mb-2 font-medium" style={{ animationDelay: "120ms" }}>
+            {v.quiz.question}
+          </p>
           <div className="flex flex-col gap-1.5">
             {v.quiz.options.map((o, i) => {
-              const right = picked !== null && i === v.quiz!.answer;
+              const right = picked != null && i === v.quiz!.answer;
               const wrong = picked === i && i !== v.quiz!.answer;
               return (
                 <button
                   key={o}
                   type="button"
-                  disabled={picked !== null}
-                  onClick={() => setPicked(i)}
+                  disabled={picked != null}
+                  onClick={() => (onPick ? onPick(i) : setOwn(i))}
+                  style={{ animationDelay: `${450 + i * 220}ms` }}
                   className={cn(
-                    "flex items-center gap-2 rounded-xl border border-current/15 px-3 py-1.5 text-left transition",
-                    right && "border-[var(--c-emerald)] text-[var(--c-emerald)]",
-                    wrong && "border-red-400 text-red-400",
+                    "visual-item flex items-center gap-2 rounded-xl border border-current/15 px-3 py-1.5 text-left transition-all duration-300",
+                    picked == null && "hover:border-current/40 hover:bg-current/5",
+                    right &&
+                      "scale-[1.02] border-[var(--c-emerald)] bg-[var(--c-emerald)]/10 text-[var(--c-emerald)]",
+                    wrong && "border-red-400 bg-red-400/10 text-red-400",
+                    picked != null && !right && !wrong && "opacity-50",
                   )}
                 >
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-current/10 text-[11px] font-bold">
+                    {String.fromCharCode(65 + i)}
+                  </span>
                   <span className="min-w-0 flex-1">{o}</span>
                   {right && <Check className="size-4" />}
                   {wrong && <X className="size-4" />}

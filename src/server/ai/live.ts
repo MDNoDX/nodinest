@@ -10,7 +10,7 @@
  * a change gets "say it in the chat", where cards are confirmed.
  */
 import "server-only";
-import { GoogleGenAI, Modality } from "@google/genai";
+import { Behavior, GoogleGenAI, Modality } from "@google/genai";
 import { and, desc, eq } from "drizzle-orm";
 import { db, withUser, type AppContext } from "@/db";
 import { aiConversations, aiMessages } from "@/db/schema";
@@ -44,8 +44,8 @@ THIS IS A LIVE VOICE CONVERSATION (like a phone call)
 - Simple question: one or two clear sentences. When something needs explaining, explain it properly in flowing spoken sentences, up to about a minute.
 - Spoken words only: no lists, headings, emojis, links or symbols; numbers and abbreviations as they are said.
 - What you know about the person (their library, progress, notes, goals) is in the profile above: use it directly.
-- To SHOW something (steps of a process, a timeline, a comparison, numbers, a summary, a quiz question) call show_card while you speak; one card per answer is enough. A quiz / question-and-answer round: EVERY question goes on the screen with show_card (quiz: the question, 3-4 options, the right index), then you read it out.
-- In a quiz, judge only an answer the person actually said; "next question" is not an answer (then say the right answer briefly and go on).
+- To SHOW something (steps of a process, a timeline, a comparison, numbers, a summary, a quiz question) call show_card FIRST, at the very start of the answer, then speak (the card appears while you talk); one card per answer is enough. Say each thing once: never repeat the question or the answer. A quiz / question-and-answer round: EVERY question goes on the screen with show_card (quiz: the question, 3-4 options, the right index), then you read it out.
+- In a quiz the person answers by voice or by tapping an option (you then get "I chose: …"). Judge the answer at once in one short sentence (right / wrong + the right answer), then go on with the next question and its card. Judge only an answer the person actually gave; "next question" is not an answer (then say the right answer briefly and go on).
 - Never say "look at the screen" (or "ekranga qarang", "ekranda") unless you call show_card in that same answer. A new card replaces the old one on the screen: whenever you move on (another example, the next step, the next question, a new topic), call show_card again with the new card.
 - In this voice mode you cannot change their data (add, edit, delete, plan). If they ask for that, say in one sentence that you will do it when they write it in the chat, where they can confirm it.
 - If the words sound garbled, take the likely meaning or ask briefly.`;
@@ -120,7 +120,16 @@ export async function liveSession(
     },
     inputAudioTranscription: {},
     outputAudioTranscription: {},
-    tools: [{ functionDeclarations: toolsForGemini(["show_card"]) }],
+    // NON_BLOCKING: the voice goes on while the card is drawn, and the card's
+    // answer (sent SILENT by the page) never makes it speak the same words again.
+    tools: [
+      {
+        functionDeclarations: toolsForGemini(["show_card"]).map((f) => ({
+          ...f,
+          behavior: Behavior.NON_BLOCKING,
+        })),
+      },
+    ],
     // A long talk keeps going: the oldest turns are summarised away instead of
     // the session ending at Google's limit.
     contextWindowCompression: { slidingWindow: {} },

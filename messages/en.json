@@ -989,7 +989,13 @@
     "selectNone": "Clear selection",
     "micOn": "Turn the microphone on",
     "micOff": "Turn the microphone off",
-    "cardClose": "Close the card"
+    "cardClose": "Close the card",
+    "talkRestore": "Open the talk",
+    "talkMinimize": "Background",
+    "talkTapToStart": "Tap to start",
+    "talkLimit": "Today's live talk limit is used up. You can go on by writing in the chat; the limit renews tomorrow.",
+    "talkLimitTitle": "Limit reached",
+    "talkToChat": "Write in the chat"
   },
   "stats": {
     "title": "Metrics",

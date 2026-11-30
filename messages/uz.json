@@ -989,7 +989,13 @@
     "selectNone": "Tanlovni olib taşlaş",
     "micOn": "Mikrofonni yoqiş",
     "micOff": "Mikrofonni öçiriş",
-    "cardClose": "Kartoçkani yopiş"
+    "cardClose": "Kartoçkani yopiş",
+    "talkRestore": "Suhbatni oçiş",
+    "talkMinimize": "Fonga",
+    "talkTapToStart": "Boşlaş uçun bosing",
+    "talkLimit": "Bugungi jonli suhbat limiti tugadi. Çatda yozib davom etişingiz mumkin, limit ertaga yangilanadi.",
+    "talkLimitTitle": "Limit tugadi",
+    "talkToChat": "Çatda yoziş"
   },
   "stats": {
     "title": "Körsatkiçlar",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wantsCard } from "@/lib/live-card";
+import { matchOption, wantsCard } from "@/lib/live-card";
 
 describe("a card belongs to a live answer", () => {
   it("when the voice points at the screen, shows another example or a quiz runs", () => {
@@ -13,5 +13,30 @@ describe("a card belongs to a live answer", () => {
   it("not for small talk", () => {
     expect(wantsCard("Salom", "Va alaykum assalom. Kutaman.")).toBe(false);
     expect(wantsCard("nima yangiliklar?", "Kutubxonangizda o'sish bor.")).toBe(false);
+  });
+});
+
+describe("a spoken quiz answer picks its option", () => {
+  const opts = ["Farz", "Sunnat", "Nafl", "Mustahab"];
+  it("by letter, number or ordinal word", () => {
+    expect(matchOption("B", opts)).toBe(1);
+    expect(matchOption("ikkinchi variant", opts)).toBe(1);
+    expect(matchOption("uchinchisi", ["x", "y", "z"])).toBe(-1);
+    expect(matchOption("3", opts)).toBe(2);
+    expect(matchOption("первый", opts)).toBe(0);
+  });
+  it("by the option's own words", () => {
+    expect(matchOption("menimcha bu farz", opts)).toBe(0);
+    expect(
+      matchOption("vaqtning bebaholigi deb o'ylayman", [
+        "Imlo va g'urur",
+        "Vaqtning bebaholigi va unumli foydalanish",
+        "Muloqot san'ati",
+      ]),
+    ).toBe(1);
+  });
+  it("not when unclear", () => {
+    expect(matchOption("bilmadim, qiyin savol ekan", opts)).toBe(-1);
+    expect(matchOption("", opts)).toBe(-1);
   });
 });
