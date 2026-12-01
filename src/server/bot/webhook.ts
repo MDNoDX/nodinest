@@ -358,7 +358,7 @@ async function onChannel(m: Msg) {
   }
   if (/^\/arxiv\b/.test(text)) {
     after(async () => {
-      const n = await moveWaiting(250_000);
+      const n = await moveWaiting(250_000, 500);
       await tgSend(`🗄 Telegram omboriga köçirildi: <b>${n}</b> ta fayl.`);
     });
     await react("👀");

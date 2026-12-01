@@ -21,8 +21,8 @@ import { appSettings, files } from "@/db/schema";
 import { tgRaw } from "./monitor/telegram";
 
 export const PART = 19 * 1024 * 1024;
-/** Smaller files (covers, portraits) stay in Blob: they are shown often and fast. */
-export const MOVE_FROM_BYTES = 2 * 1024 * 1024;
+/** Every file moves to Telegram (no file is kept in Blob; Blob is only the upload staging area). */
+export const MOVE_FROM_BYTES = 0;
 
 export type TgPart = {
   /** Telegram file_id of the encrypted part. */

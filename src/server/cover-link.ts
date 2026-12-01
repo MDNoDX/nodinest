@@ -16,6 +16,8 @@ import { safeFetch } from "@/lib/net/safe-fetch";
 import { normalizeText } from "@/lib/normalize";
 import { youtubeIdFromUrl } from "@/lib/youtube";
 import { BLOB_BUCKET, putFile } from "./blob-store";
+import { later } from "./later";
+import { moveToTelegram, tgMoveOn } from "./tg-storage";
 import { enforceRateLimit } from "./rate-limit";
 import { isStorageConfigured, userPrefix } from "./storage";
 
@@ -503,5 +505,7 @@ export async function keepPicture(
       })
       .returning({ id: files.id }),
   );
+  // No file stays in Blob: on to the Telegram store right after the answer.
+  if (tgMoveOn()) later(() => moveToTelegram(row.id));
   return row.id;
 }

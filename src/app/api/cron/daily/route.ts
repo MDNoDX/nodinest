@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   if (!secret || got.length !== want.length || !timingSafeEqual(got, want))
     return new Response("forbidden", { status: 403 });
   // Big files still in Blob move to the Telegram store, then the summary.
-  await moveWaiting(120_000, 20).catch(() => 0);
+  await moveWaiting(150_000, 200).catch(() => 0);
   await sweepOrphanBlobs().catch((e) => console.error("sweep", e));
   await dailyNudges().catch((e) => console.error("nudges", e));
   // A sure run in the morning (09:00-10:00 in Tashkent): the day's plan list
