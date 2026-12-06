@@ -391,7 +391,12 @@
     "unknownYear": "Йили номаълум",
     "audiobooks": "Аудиокитоблар",
     "seeAll": "Ҳаммаси ({count})",
-    "filters": "Филтрлар"
+    "filters": "Филтрлар",
+    "statusFilter": {
+      "planned": "Режада",
+      "in_progress": "Ўрганилмоқда",
+      "completed": "Якунланган"
+    }
   },
   "resource": {
     "newTitle": "Манба қўшиш",

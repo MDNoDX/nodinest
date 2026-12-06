@@ -391,7 +391,12 @@
     "unknownYear": "Год неизвестен",
     "audiobooks": "Аудиокниги",
     "seeAll": "Все ({count})",
-    "filters": "Фильтры"
+    "filters": "Фильтры",
+    "statusFilter": {
+      "planned": "В планах",
+      "in_progress": "Изучаю",
+      "completed": "Завершено"
+    }
   },
   "resource": {
     "newTitle": "Добавить материал",

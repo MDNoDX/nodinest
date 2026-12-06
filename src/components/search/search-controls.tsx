@@ -110,10 +110,9 @@ export function SearchControls({ categories }: { categories: Cat[] }) {
           <option value="">{t("library.anyStatus")}</option>
           {LEARNING_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {t(`status.${s}`)}
+              {t(`library.statusFilter.${s}`)}
             </option>
           ))}
-          <option value="none">{t("status.notInLibrary")}</option>
         </Select>
         <Select
           value={params.get("sort") ?? "relevance"}

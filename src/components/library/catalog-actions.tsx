@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { archiveCatalogAction, deleteResourceAction } from "@/app/actions/catalog";
+import { goBack } from "@/lib/nav-history";
 import { Button } from "@/components/ui/button";
 import { ConfirmButton } from "@/components/ui/confirm";
 import { useAction } from "@/lib/use-action";
@@ -56,7 +57,8 @@ export function CatalogActions({
             onConfirm={() =>
               exec(() => deleteResourceAction(id), {
                 success: t("resource.deleted"),
-                onSuccess: () => router.push("/library"),
+                // Back to the page it was opened from (already fresh), else the library.
+                onSuccess: () => goBack(router),
               })
             }
           >

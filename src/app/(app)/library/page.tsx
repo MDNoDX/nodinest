@@ -198,10 +198,9 @@ export default async function LibraryPage({ searchParams }: { searchParams: SP }
             <option value="">{t("library.anyStatus")}</option>
             {LEARNING_STATUSES.map((s) => (
               <option key={s} value={s}>
-                {t(`status.${s}`)}
+                {t(`library.statusFilter.${s}`)}
               </option>
             ))}
-            <option value="none">{t("status.none")}</option>
           </Select>
           <Select
             name="category"

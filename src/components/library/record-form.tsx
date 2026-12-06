@@ -12,6 +12,8 @@ import { cn } from "@/lib/cn";
 import type { FieldErrors } from "@/lib/errors";
 import { hueStyle, type Hue } from "@/lib/hues";
 import { useAction } from "@/lib/use-action";
+import { goBack } from "@/lib/nav-history";
+import { useRouter } from "next/navigation";
 import type { LearningStatus } from "@/lib/validation";
 
 type Rec = {
@@ -46,6 +48,7 @@ export function RecordForm({
 }) {
   const t = useTranslations();
   const { pending, exec } = useAction();
+  const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [hover, setHover] = useState(0);
   const [v, setV] = useState({
@@ -239,7 +242,10 @@ export function RecordForm({
           <ConfirmButton
             variant="ghost"
             message={t("record.removeConfirm")}
-            onConfirm={() => exec(() => removeRecordAction(resourceId))}
+            // Removed from the library: back to the page it was opened from (already fresh).
+            onConfirm={() =>
+              exec(() => removeRecordAction(resourceId), { onSuccess: () => goBack(router) })
+            }
           >
             {t("record.removeFromLibrary")}
           </ConfirmButton>

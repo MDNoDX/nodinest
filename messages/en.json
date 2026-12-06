@@ -391,7 +391,12 @@
     "unknownYear": "Year unknown",
     "audiobooks": "Audiobooks",
     "seeAll": "All ({count})",
-    "filters": "Filters"
+    "filters": "Filters",
+    "statusFilter": {
+      "planned": "Planned",
+      "in_progress": "In progress",
+      "completed": "Finished"
+    }
   },
   "resource": {
     "newTitle": "Add a resource",

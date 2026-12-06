@@ -25,6 +25,7 @@ import { LocaleToggle } from "./locale-toggle";
 import { ThemeToggle } from "./theme-toggle";
 import { useDragOrder } from "@/lib/use-drag-order";
 import { usePhoneTabs } from "@/lib/phone-tabs";
+import { noteAddress } from "@/lib/nav-history";
 import { NAV_PRIMARY, NAV_SECONDARY, type NavItem } from "./nav-items";
 import { UserMenu } from "./user-menu";
 
@@ -201,6 +202,8 @@ export function AppShell({
   const t = useTranslations("nav");
   const tc = useTranslations("common");
   const pathname = usePathname();
+  // Counts moves inside the app, so "go back" after a delete stays on the site.
+  useEffect(() => noteAddress(pathname), [pathname]);
   const chosen = useSyncExternalStore(subscribeSidebar, readSidebar, () => false);
   // Tablets (768-1023 px): the menu is always the narrow one, beside the page.
   const tablet = useSyncExternalStore(subscribeTablet, readTablet, () => false);

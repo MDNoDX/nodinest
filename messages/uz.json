@@ -391,7 +391,12 @@
     "unknownYear": "Yili noma’lum",
     "audiobooks": "Audiokitoblar",
     "seeAll": "Hammasi ({count})",
-    "filters": "Filtrlar"
+    "filters": "Filtrlar",
+    "statusFilter": {
+      "planned": "Rejada",
+      "in_progress": "Örganilmoqda",
+      "completed": "Yakunlangan"
+    }
   },
   "resource": {
     "newTitle": "Manba qöşiş",
