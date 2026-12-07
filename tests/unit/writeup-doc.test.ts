@@ -121,3 +121,34 @@ describe("markdownToNodes reads like prose", () => {
     expect(out.map((n) => n.type)).toEqual(["heading", "paragraph", "paragraph", "bulletList"]);
   });
 });
+
+describe("text alignment", () => {
+  it("keeps centre / right / justify on paragraphs and headings, drops anything else", async () => {
+    const { sanitizeDoc } = await import("@/lib/writeup-doc");
+    const doc = sanitizeDoc({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { textAlign: "center" },
+          content: [{ type: "text", text: "a" }],
+        },
+        {
+          type: "heading",
+          attrs: { level: 2, textAlign: "justify" },
+          content: [{ type: "text", text: "b" }],
+        },
+        { type: "paragraph", attrs: { textAlign: "left" }, content: [{ type: "text", text: "c" }] },
+        {
+          type: "paragraph",
+          attrs: { textAlign: "x;color:red" },
+          content: [{ type: "text", text: "d" }],
+        },
+      ],
+    });
+    expect(doc.content[0].attrs).toEqual({ textAlign: "center" });
+    expect(doc.content[1].attrs).toEqual({ level: 2, textAlign: "justify" });
+    expect(doc.content[2].attrs).toBeUndefined();
+    expect(doc.content[3].attrs).toBeUndefined();
+  });
+});

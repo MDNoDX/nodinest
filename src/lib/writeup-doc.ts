@@ -18,6 +18,12 @@ export type DocNode = {
 };
 export type WriteupDoc = { type: "doc"; content: DocNode[] };
 
+/** Text alignment a block may keep (left is the default and is not stored). */
+export const ALIGNS = ["center", "right", "justify"] as const;
+export type Align = (typeof ALIGNS)[number];
+export const alignOf = (v: unknown): Align | null =>
+  typeof v === "string" && (ALIGNS as readonly string[]).includes(v) ? (v as Align) : null;
+
 const BLOCKS = new Set([
   "paragraph",
   "heading",
@@ -96,14 +102,22 @@ export function sanitizeDoc(raw: unknown): WriteupDoc {
     switch (o.type) {
       case "paragraph": {
         const content = inlines(o.content);
-        return content.length ? { type: "paragraph", content } : { type: "paragraph" };
+        const align = alignOf(o.attrs?.textAlign);
+        return {
+          type: "paragraph",
+          ...(align ? { attrs: { textAlign: align } } : {}),
+          ...(content.length ? { content } : {}),
+        };
       }
       case "heading": {
         const level = o.attrs?.level === 3 ? 3 : 2;
         const content = inlines(o.content);
-        return content.length
-          ? { type: "heading", attrs: { level }, content }
-          : { type: "heading", attrs: { level } };
+        const align = alignOf(o.attrs?.textAlign);
+        return {
+          type: "heading",
+          attrs: { level, ...(align ? { textAlign: align } : {}) },
+          ...(content.length ? { content } : {}),
+        };
       }
       case "horizontalRule":
         return { type: "horizontalRule" };

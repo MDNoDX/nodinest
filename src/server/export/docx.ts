@@ -14,7 +14,7 @@ import {
   TextRun,
   type ParagraphChild,
 } from "docx";
-import type { DocNode } from "@/lib/writeup-doc";
+import { alignOf, type DocNode } from "@/lib/writeup-doc";
 import type { ExportItem } from "./data";
 import { facts, fmtWhen, labels, type Loc } from "./labels";
 
@@ -63,6 +63,16 @@ function fit(b: Uint8Array, maxW = 460, maxH = 420) {
 }
 let LBL = { audio: "Audio", file: "File", video: "Video" };
 
+const DOCX_ALIGN = {
+  center: AlignmentType.CENTER,
+  right: AlignmentType.RIGHT,
+  justify: AlignmentType.JUSTIFIED,
+} as const;
+const docxAlign = (v: unknown) => {
+  const a = alignOf(v);
+  return a ? DOCX_ALIGN[a] : undefined;
+};
+
 function blocks(nodes: DocNode[], level = 0, quote = false): Paragraph[] {
   const out: Paragraph[] = [];
   for (const n of nodes) {
@@ -71,6 +81,7 @@ function blocks(nodes: DocNode[], level = 0, quote = false): Paragraph[] {
         out.push(
           new Paragraph({
             heading: n.attrs?.level === 3 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2,
+            alignment: docxAlign(n.attrs?.textAlign),
             children: runs(n.content),
           }),
         );
@@ -80,7 +91,10 @@ function blocks(nodes: DocNode[], level = 0, quote = false): Paragraph[] {
           new Paragraph({
             children: runs(n.content),
             style: quote ? "Quote" : undefined,
-            alignment: quote ? undefined : AlignmentType.JUSTIFIED,
+            // The writer's own alignment wins; otherwise body text is justified like a book.
+            alignment: quote
+              ? undefined
+              : (docxAlign(n.attrs?.textAlign) ?? AlignmentType.JUSTIFIED),
           }),
         );
         break;

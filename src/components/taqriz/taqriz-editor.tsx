@@ -11,6 +11,7 @@ import { findWrapping } from "@tiptap/pm/transform";
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
+import TextAlign from "@tiptap/extension-text-align";
 import {
   ArrowLeft,
   Bold,
@@ -70,6 +71,7 @@ import {
   type SaveState,
 } from "./taqriz-store";
 import { Tool } from "./tool";
+import { FormatMenu } from "./format-menu";
 import {
   AudioNode,
   EmbedNode,
@@ -256,6 +258,7 @@ export function TaqrizEditor({
         code: false,
         link: { openOnClick: false, autolink: true, protocols: ["http", "https"] },
       }),
+      TextAlign.configure({ types: ["heading", "paragraph"] }),
       NoteMark,
       ImageNode,
       AudioNode,
@@ -506,6 +509,9 @@ export function TaqrizEditor({
             ordered: e.isActive("orderedList"),
             quote: e.isActive("blockquote"),
             note: e.isActive("note"),
+            align:
+              (["center", "right", "justify"] as const).find((a) => e.isActive({ textAlign: a })) ??
+              ("left" as const),
             canUndo: e.can().undo(),
             canRedo: e.can().redo(),
             find: (() => {
@@ -1091,7 +1097,8 @@ export function TaqrizEditor({
       <section className="min-w-0">
         {/* Toolbar */}
         <div className="border-border bg-background/90 sticky top-14 z-20 border-b backdrop-blur">
-          <div className="mx-auto flex max-w-3xl items-center gap-0.5 overflow-x-auto px-3 py-1.5 sm:px-6 xl:max-w-4xl">
+          {/* Phones: two rows (it wraps) and the rarer tools in "Format"; wide screens: one row. */}
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-0.5 px-3 py-1.5 sm:flex-nowrap sm:overflow-x-auto sm:px-6 xl:max-w-4xl">
             <Link
               href={backHref}
               className="text-muted hover:text-foreground mr-1 grid size-8 shrink-0 place-items-center rounded-md lg:hidden"
@@ -1129,21 +1136,23 @@ export function TaqrizEditor({
             >
               <Search className="size-4" />
             </Tool>
-            <span className="bg-border mx-1 h-5 w-px shrink-0" />
-            <Tool
-              label={t("text")}
-              on={!info?.h2 && !info?.h3}
-              onClick={() => editor?.chain().focus().setParagraph().run()}
-            >
-              <Pilcrow className="size-4" />
-            </Tool>
-            <Tool label={t("chapter")} on={info?.h2} onClick={() => makeChapter(2)}>
-              <Heading2 className="size-4" />
-            </Tool>
-            <Tool label={t("subchapter")} on={info?.h3} onClick={() => makeChapter(3)}>
-              <Heading3 className="size-4" />
-            </Tool>
-            <span className="bg-border mx-1 h-5 w-px shrink-0" />
+            <span className="bg-border mx-1 h-5 w-px shrink-0 max-sm:hidden" />
+            <span className="hidden items-center gap-0.5 sm:flex">
+              <Tool
+                label={t("text")}
+                on={!info?.h2 && !info?.h3}
+                onClick={() => editor?.chain().focus().setParagraph().run()}
+              >
+                <Pilcrow className="size-4" />
+              </Tool>
+              <Tool label={t("chapter")} on={info?.h2} onClick={() => makeChapter(2)}>
+                <Heading2 className="size-4" />
+              </Tool>
+              <Tool label={t("subchapter")} on={info?.h3} onClick={() => makeChapter(3)}>
+                <Heading3 className="size-4" />
+              </Tool>
+              <span className="bg-border mx-1 h-5 w-px shrink-0 max-sm:hidden" />
+            </span>
             <Tool
               label={t("bold")}
               on={info?.bold}
@@ -1158,42 +1167,67 @@ export function TaqrizEditor({
             >
               <Italic className="size-4" />
             </Tool>
-            <Tool
-              label={t("underline")}
-              on={info?.underline}
-              onClick={() => editor?.chain().focus().toggleUnderline().run()}
-            >
-              <UnderlineIcon className="size-4" />
-            </Tool>
-            <Tool
-              label={t("strike")}
-              on={info?.strike}
-              onClick={() => editor?.chain().focus().toggleStrike().run()}
-            >
-              <Strikethrough className="size-4" />
-            </Tool>
-            <span className="bg-border mx-1 h-5 w-px shrink-0" />
-            <Tool
-              label={t("bullets")}
-              on={info?.bullet}
-              onClick={() => editor?.chain().focus().toggleBulletList().run()}
-            >
-              <List className="size-4" />
-            </Tool>
-            <Tool
-              label={t("numbers")}
-              on={info?.ordered}
-              onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-            >
-              <ListOrdered className="size-4" />
-            </Tool>
+            <span className="hidden items-center gap-0.5 sm:flex">
+              <Tool
+                label={t("underline")}
+                on={info?.underline}
+                onClick={() => editor?.chain().focus().toggleUnderline().run()}
+              >
+                <UnderlineIcon className="size-4" />
+              </Tool>
+              <Tool
+                label={t("strike")}
+                on={info?.strike}
+                onClick={() => editor?.chain().focus().toggleStrike().run()}
+              >
+                <Strikethrough className="size-4" />
+              </Tool>
+              <span className="bg-border mx-1 h-5 w-px shrink-0 max-sm:hidden" />
+              <Tool
+                label={t("bullets")}
+                on={info?.bullet}
+                onClick={() => editor?.chain().focus().toggleBulletList().run()}
+              >
+                <List className="size-4" />
+              </Tool>
+              <Tool
+                label={t("numbers")}
+                on={info?.ordered}
+                onClick={() => editor?.chain().focus().toggleOrderedList().run()}
+              >
+                <ListOrdered className="size-4" />
+              </Tool>
+            </span>
+            {editor && (
+              <FormatMenu
+                editor={editor}
+                info={info}
+                makeChapter={makeChapter}
+                labels={{
+                  format: t("format"),
+                  text: t("text"),
+                  chapter: t("chapter"),
+                  subchapter: t("subchapter"),
+                  bold: t("bold"),
+                  italic: t("italic"),
+                  underline: t("underline"),
+                  strike: t("strike"),
+                  bullets: t("bullets"),
+                  numbers: t("numbers"),
+                  left: t("alignLeft"),
+                  center: t("alignCenter"),
+                  right: t("alignRight"),
+                  justify: t("alignJustify"),
+                }}
+              />
+            )}
             <Tool label={t("quoteHint")} on={info?.quote} onClick={() => void quoteAndSave()}>
               <Quote className="size-4" />
             </Tool>
             <Tool label={t("saveNoteHint")} on={info?.note} onClick={() => void saveAsNote()}>
               <NotebookPen className="size-4 text-[var(--c-amber)]" />
             </Tool>
-            <span className="bg-border mx-1 h-5 w-px shrink-0" />
+            <span className="bg-border mx-1 h-5 w-px shrink-0 max-sm:hidden" />
             <Tool
               label={t("undo")}
               disabled={!info?.canUndo}
@@ -1208,7 +1242,7 @@ export function TaqrizEditor({
             >
               <Redo2 className="size-4" />
             </Tool>
-            <span className="bg-border mx-1 h-5 w-px shrink-0" />
+            <span className="bg-border mx-1 h-5 w-px shrink-0 max-sm:hidden" />
             <input
               ref={pickFile}
               type="file"
@@ -1247,9 +1281,9 @@ export function TaqrizEditor({
             >
               <Sparkles className="size-4" />
             </Tool>
-            <span className="text-muted ml-auto flex shrink-0 items-center gap-3 pl-3 text-xs">
+            <span className="text-muted ml-auto flex shrink-0 items-center gap-1.5 pl-1 text-xs sm:gap-3 sm:pl-3">
               {shared != null && (
-                <ShareSwitch resourceId={resource.id} what="writeup" initial={shared} />
+                <ShareSwitch resourceId={resource.id} what="writeup" initial={shared} compact />
               )}
               <ExportMenu
                 resourceId={resource.id}
@@ -1257,6 +1291,7 @@ export function TaqrizEditor({
                 beforeDownload={flush}
                 variant="ghost"
                 className="h-8"
+                compact
               />
               <span className="hidden tabular-nums sm:inline">
                 {t("words", { count: info?.words ?? 0 })}

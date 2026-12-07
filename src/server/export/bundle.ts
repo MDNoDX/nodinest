@@ -10,7 +10,7 @@
 import { toCyrillic } from "@/lib/uz-cyrl";
 import "server-only";
 import type { DocMark, DocNode, WriteupDoc } from "@/lib/writeup-doc";
-import { docMedia } from "@/lib/writeup-doc";
+import { alignOf, docMedia } from "@/lib/writeup-doc";
 import { describeFiles } from "../ai/media";
 import type { ExportItem } from "./data";
 import { fileName, labels, type Loc } from "./labels";
@@ -102,17 +102,23 @@ type Ctx = {
 };
 type Labels = ReturnType<typeof bundleLabels>;
 
+/** A block's own alignment as an inline style (only the allowed values reach here). */
+const alignAttr = (n: DocNode) => {
+  const a = alignOf(n.attrs?.textAlign);
+  return a ? ` style="text-align:${a}"` : "";
+};
+
 function blocks(nodes: DocNode[], c: Ctx): string {
   const attr = (k: string) => (c.x ? ` ${k}="${k}"` : ` ${k}`);
   return nodes
     .map((n) => {
       switch (n.type) {
         case "paragraph":
-          return n.content?.length ? `<p>${inline(n.content, c.x)}</p>` : "";
+          return n.content?.length ? `<p${alignAttr(n)}>${inline(n.content, c.x)}</p>` : "";
         case "heading": {
           if (!textOf(n).trim()) return "";
           const lv = n.attrs?.level === 3 ? 3 : 2;
-          return `<h${lv} id="h${c.ids.next++}">${inline(n.content, c.x)}</h${lv}>`;
+          return `<h${lv} id="h${c.ids.next++}"${alignAttr(n)}>${inline(n.content, c.x)}</h${lv}>`;
         }
         case "blockquote":
           return `<blockquote>${blocks(n.content ?? [], c)}</blockquote>`;

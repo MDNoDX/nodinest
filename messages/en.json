@@ -1490,7 +1490,12 @@
     "linkMaking": "Turning the link into media…",
     "linkNotMedia": "No media came from this link — it stays a link",
     "noteRemoved": "Note removed",
-    "noteGrown": "Note widened — still one note"
+    "noteGrown": "Note widened — still one note",
+    "format": "Format",
+    "alignLeft": "Align left",
+    "alignCenter": "Centre",
+    "alignRight": "Align right",
+    "alignJustify": "Justify"
   },
   "dates": {
     "kind": "Date kind",

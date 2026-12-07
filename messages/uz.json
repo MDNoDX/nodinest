@@ -1490,7 +1490,12 @@
     "linkMaking": "Havola media qilinmoqda…",
     "linkNotMedia": "Bu havoladan media çiqmadi — havola bölib qoldi",
     "noteRemoved": "Qayd olib taşlandi",
-    "noteGrown": "Qayd kengaytirildi — bitta qayd bölib qoldi"
+    "noteGrown": "Qayd kengaytirildi — bitta qayd bölib qoldi",
+    "format": "Format",
+    "alignLeft": "Çapga",
+    "alignCenter": "Örtaga",
+    "alignRight": "Öngga",
+    "alignJustify": "Ikki tomonga"
   },
   "dates": {
     "kind": "Sana turi",

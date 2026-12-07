@@ -11,10 +11,13 @@ export function ShareSwitch({
   resourceId,
   what,
   initial,
+  compact,
 }: {
   resourceId: string;
   what: "writeup" | "audiobook";
   initial: boolean;
+  /** Phones: only the icon (the word stays for screen readers). */
+  compact?: boolean;
 }) {
   const t = useTranslations("social");
   const [on, setOn] = useState(initial);
@@ -35,7 +38,10 @@ export function ShareSwitch({
         title={t(what === "audiobook" ? "shareAudiobookHint" : "shareWriteupHint")}
         onClick={() => set(!on)}
       >
-        {on ? <Globe /> : <Lock />} {t(on ? "public" : "private")}
+        {on ? <Globe /> : <Lock />}{" "}
+        <span className={compact ? "max-sm:sr-only" : undefined}>
+          {t(on ? "public" : "private")}
+        </span>
       </Button>
     </>
   );

@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import type { WriteupDoc } from "@/lib/writeup-doc";
+import { alignOf, type WriteupDoc } from "@/lib/writeup-doc";
 
 type Mark = { type: string; attrs?: { href?: string } };
 type Node = {
@@ -27,6 +27,10 @@ function Text({ n }: { n: Node }) {
   return out;
 }
 
+const alignStyle = (n: Node) => {
+  const a = alignOf(n.attrs?.textAlign);
+  return a ? { textAlign: a } : undefined;
+};
 const kids = (n: Node) => n.content?.map((c, i) => <Block key={i} n={c} />);
 
 function Block({ n }: { n: Node }) {
@@ -35,9 +39,17 @@ function Block({ n }: { n: Node }) {
     case "text":
       return <Text n={n} />;
     case "paragraph":
-      return <p className="mb-3 leading-relaxed">{kids(n)}</p>;
+      return (
+        <p className="mb-3 leading-relaxed" style={alignStyle(n)}>
+          {kids(n)}
+        </p>
+      );
     case "heading":
-      return <h3 className="mt-5 mb-2 text-lg font-semibold">{kids(n)}</h3>;
+      return (
+        <h3 className="mt-5 mb-2 text-lg font-semibold" style={alignStyle(n)}>
+          {kids(n)}
+        </h3>
+      );
     case "bulletList":
       return <ul className="mb-3 list-disc pl-5">{kids(n)}</ul>;
     case "orderedList":

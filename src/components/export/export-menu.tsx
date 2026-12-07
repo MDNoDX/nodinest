@@ -41,6 +41,7 @@ export function ExportMenu({
   variant = "outline",
   label,
   className,
+  compact,
   book,
 }: {
   /** An own book: "this book", and no notes / quotes option. */
@@ -52,6 +53,8 @@ export function ExportMenu({
   variant?: "outline" | "secondary" | "ghost" | "primary";
   label?: string;
   className?: string;
+  /** Phones: only the icon (the word stays for screen readers). */
+  compact?: boolean;
 }) {
   const t = useTranslations("export");
   const [notesOn, setNotes] = useState(true);
@@ -137,7 +140,8 @@ export function ExportMenu({
     <M.Root>
       <M.Trigger asChild>
         <Button variant={variant} size={size} className={className} disabled={!!busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <Download />} {label ?? t("download")}
+          {busy ? <Loader2 className="animate-spin" /> : <Download />}{" "}
+          <span className={compact ? "max-sm:sr-only" : undefined}>{label ?? t("download")}</span>
         </Button>
       </M.Trigger>
       <M.Portal>
